@@ -27,8 +27,9 @@ const Camera = (() => {
     await video.play();
     if (mine !== turn) return;
     $('#finder').hidden = shutter.disabled = false;
-    const [track] = stream.getVideoTracks();
-    $('#torch').hidden = !track.getCapabilities?.().torch;
+    const [track] = stream.getVideoTracks(), can = track.getCapabilities?.() || {};
+    $('#torch').hidden = !can.torch;
+    if (can.focusMode?.includes('continuous') && track.getSettings().focusMode !== 'continuous') track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(console.warn);
     $('#torch').setAttribute('aria-pressed', false);
     cvReady.then(() => look(mine));
   }
@@ -75,16 +76,34 @@ const Camera = (() => {
     setTimeout(look, 250, mine);
   }
 
-  // সম্ভব হলে camera র পূর্ণ মানের ছবি, না হলে video র frame
+  // সম্ভব হলে camera র সবচেয়ে বড় মাপের ছবি, না হলে video র frame
   async function photo() {
     if (window.ImageCapture) {
-      const late = new Promise((_, fail) => setTimeout(fail, 5000, new Error('takePhoto দেরি করছে')));
-      try { return await Promise.race([new ImageCapture(stream.getVideoTracks()[0]).takePhoto(), late]); }
+      const cap = new ImageCapture(stream.getVideoTracks()[0]);
+      const late = new Promise((_, fail) => setTimeout(fail, 8000, new Error('takePhoto দেরি করছে')));
+      const full = async () => {
+        const { imageWidth: w, imageHeight: h } = await cap.getPhotoCapabilities();
+        return cap.takePhoto({ imageWidth: w.max, imageHeight: h.max });
+      };
+      try { return await Promise.race([full().catch(e => { console.warn(e); return cap.takePhoto(); }), late]); }   // কিছু ফোন মাপ বলে দিলে নেয় না
       catch (e) { console.warn(e); }
     }
-    const [c, x] = canvasOf(video.videoWidth, video.videoHeight);
-    x.drawImage(video, 0, 0);
-    return toJpeg(c, 0.95);
+    return sharpestFrame();
+  }
+
+  // video র এক একটা frame হাত কাঁপা বা focus খোঁজার সময় ঝাপসা হয়, তাই পর পর ৫টির মধ্যে সবচেয়ে ধারালোটা
+  async function sharpestFrame() {
+    let best = null, top = -1;
+    for (let i = 0; i < 5 && stream; i++) {
+      if (i) await new Promise(r => setTimeout(r, 120));
+      const [c, x] = canvasOf(video.videoWidth, video.videoHeight), side = Math.min(700, c.width, c.height);
+      x.drawImage(video, 0, 0);
+      const { data: d } = x.getImageData((c.width - side) >> 1, (c.height - side) >> 1, side, side);
+      let sum = 0;
+      for (let j = 1; j < d.length - 8; j += 4) sum += (d[j + 8] - d[j]) ** 2;   // পাশাপাশি pixel এর তফাত (সবুজ)
+      if (sum > top) { top = sum; best = c; }
+    }
+    return best && toJpeg(best, 0.95);
   }
 
   function take(files) {

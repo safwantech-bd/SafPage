@@ -262,7 +262,8 @@ const Scan = (() => {
   }
 
   // ---------- ২. কোনা ধরে সোজা আয়তক্ষেত্র বানানো (rot: ঘড়ির কাঁটার দিকে 90° এর গুণিতক) ----------
-  function flatten(own, src, quad, rot) {
+  // seen দিলে তাতে লেখা হয় page এর কোন অংশ সত্যিই ছবিতে ছিল (255); কোনা ছবির বাইরে গেলে বাকিটা 0
+  function flatten(own, src, quad, rot, seen) {
     let p = quad.map(([x, y]) => [x * src.cols, y * src.rows]);
     p = p.map((_, i) => p[(i + 4 - rot) % 4]);
     let w = Math.max(dist(p[0], p[1]), dist(p[3], p[2])), h = Math.max(dist(p[1], p[2]), dist(p[0], p[3]));
@@ -279,10 +280,12 @@ const Scan = (() => {
     if (quad === FULL && !rot) {              // কাটা বা ঘোরানোর কিছু নেই, দ্রুত পথ
       cv.cvtColor(src, out, cv.COLOR_RGBA2RGB);
       if (w !== src.cols || h !== src.rows) cv.resize(out, out, new cv.Size(w, h), 0, 0, cv.INTER_CUBIC);
+      if (seen) seen.create(h, w, cv.CV_8U), seen.setTo(new cv.Scalar(255));
       return out;
     }
-    cv.warpPerspective(src, out, own(cv.getPerspectiveTransform(from, to)), new cv.Size(w, h),
-      cv.INTER_CUBIC, cv.BORDER_REPLICATE);
+    const turn = own(cv.getPerspectiveTransform(from, to)), size = new cv.Size(w, h);
+    cv.warpPerspective(src, out, turn, size, cv.INTER_CUBIC, cv.BORDER_REPLICATE);
+    if (seen) cv.warpPerspective(own(new cv.Mat(src.rows, src.cols, cv.CV_8U, new cv.Scalar(255))), seen, turn, size, cv.INTER_NEAREST, cv.BORDER_CONSTANT, new cv.Scalar(0));
     cv.cvtColor(out, out, cv.COLOR_RGBA2RGB);
     return out;
   }
@@ -399,7 +402,12 @@ const Scan = (() => {
     const cast = paper.map(v => 1 - lamp * (1 - v / top));
     const lit = Float32Array.from({ length: 256 }, (_, v) => level * Math.max(v / level, 0.25) ** UNSHADE);
     const out = own(new cv.Mat(bg.rows, bg.cols, cv.CV_8UC3)), o = out.data;   // clone() আলাদা কপি দেয় না, লিখলে bg-ও বদলে যেত
-    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) o[i * 3 + c] = clamp(Math.round(lit[tops[i]] * cast[c]), 1, 255);
+    for (let i = 0; i < n; i++) {
+      // জানালা ও বাতির আলো মিশলে কাগজের এক দিক নীলচে, আরেক দিক গোলাপি হয়: পুরো page এর রং থেকে এতটুকু সরে গেলে সেটাও আলো। এর বেশি হলে সত্যিই রঙিন ঘর।
+      const tone = [0, 1, 2].map(c => d[i * 3 + c] / Math.max(tops[i], 1)), off = Math.max(...tone.map((v, c) => Math.abs(v - paper[c] / top)));
+      const same = lamp * clamp((0.09 - off) / 0.03, 0, 1);
+      for (let c = 0; c < 3; c++) o[i * 3 + c] = clamp(Math.round(lit[tops[i]] * (cast[c] + (tone[c] - cast[c]) * same)), 1, 255);
+    }
     cv.GaussianBlur(out, out, new cv.Size(0, 0), 3);   // ঘরের ধাপগুলো যেন কাগজে না দেখা যায়
     return out;
   }
@@ -442,30 +450,45 @@ const Scan = (() => {
     M.delete();
   }
 
-  // ---------- ৫. Magic Pro: কাগজ উজ্জ্বল, কালি গাঢ় ও ধারালো, রং উজ্জ্বল ----------
-  // কোনো pixel "কাগজ" ধরে নিয়ে মুছে ফেলা হয় না, সবটাই একটানা curve। তাই হালকা লেখা, রঙিন কাগজ, সিল আর ছবি থাকে।
-  const PAPER = 236, WHITE = 240, UNSHADE = 0.9;   // আলো ঠিক করার পর কাগজের মান; যেখান থেকে একদম সাদা; ছায়ার কতটা তোলা হবে
+  // ---------- ৫. Magic Pro: কাগজ সাদা, কালি গাঢ় ও ধারালো, রং উজ্জ্বল ----------
+  // কোনো pixel "কাগজ" ধরে নিয়ে মুছে ফেলা হয় না, সবটাই একটানা curve। তাই হালকা লেখা, ধূসর ঘর, রঙিন কাগজ, সিল আর ছবি থাকে।
+  const PAPER = 236, WHITE = 222, UNSHADE = 0.9;   // আলো ঠিক করার পর কাগজের মান; যেখান থেকে একদম সাদা (কাগজের দানা এর ওপরে থাকে); ছায়ার কতটা তোলা হবে
 
-  function magic(own, page, photo) {
-    const w = page.cols, h = page.rows, n = w * h, top = own(new cv.Mat(h, w, cv.CV_8U)), soft = own(new cv.Mat());
+  // লেখার ধার কত তীক্ষ্ণ: পাশাপাশি pixel এ রং যত বদলায় ÷ ওই জায়গার মোট বদল। Focus ছাড়া তোলা ছবিতে ধার ছড়িয়ে যায়।
+  function isBlurry(own, lum) {
+    const g = own(new cv.Mat()), step = own(new cv.Mat()), all = own(new cv.Mat()), k = rect(own, 15), sharp = [];
+    cv.blur(lum, g, new cv.Size(3, 3));
+    cv.morphologyEx(g, step, cv.MORPH_GRADIENT, rect(own, 3));
+    cv.dilate(step, step, k);
+    cv.morphologyEx(g, all, cv.MORPH_GRADIENT, k);
+    for (let i = 0, s = step.data, a = all.data; i < a.length; i += 7) if (a[i] > 40) sharp.push(s[i] / a[i]);
+    if (sharp.length * 7 < 0.005 * lum.rows * lum.cols) return false;    // লেখা প্রায় নেই, বলার উপায় নেই
+    return Float32Array.from(sharp).sort()[sharp.length >> 2] < 0.56;   // নমুনায় ধারালো ছবি ০.৬৩ থেকে ০.৭৯, ঝাপসা ০.৩৫ থেকে ০.৫০
+  }
+
+  function magic(own, page, photo, blurry) {
+    const w = page.cols, h = page.rows, n = w * h, top = own(new cv.Mat(h, w, cv.CV_8U)), soft = own(new cv.Mat()), wide = own(new cv.Mat());
     cv.blur(page, page, new cv.Size(3, 3));   // রঙের দানা কমে; ধার আসে নিচের top থেকে
     let d = page.data, v = top.data;
     for (let i = 0, j = 0; i < n; i++, j += 3) v[i] = Math.max(d[j], d[j + 1], d[j + 2]);
-    cv.blur(top, soft, new cv.Size(7, 7));
+    const near = blurry ? 19 : 7, gain = blurry ? 1.3 : 0.9;             // ধার যত ছড়ানো, তত চওড়া জায়গা ধরে ধারালো করা
+    cv.blur(top, soft, new cv.Size(near, near));
+    cv.blur(top, wide, new cv.Size(41, 41));
 
-    // এই page এর কালি কতটা গাঢ়: সেটাকেই প্রায় কালো ধরা হয়
-    const seen = new Uint32Array(256), s = soft.data, ph = photo.data;
+    // এই page এর কালি কতটা গাঢ়: সেটাকেই প্রায় কালো ধরা হয়। আশপাশের চেয়ে গাঢ় হলে তবেই কালি, তাই ধূসর ঘর গোনায় আসে না।
+    const seen = new Uint32Array(256), s = soft.data, a = wide.data, ph = photo.data, sharp = new Uint8Array(n);
     d = page.data; v = top.data;
     let sum = 0, black = 0;
-    for (let i = 0; i < n; i++) if (v[i] < 130 && !ph[i]) { seen[v[i]]++; sum++; }
-    for (let part = 0; black < 130 && (part += seen[black]) < sum * 0.25;) black++;
-    black = sum > n * 0.001 ? clamp(black, 5, 80) : 40;
+    for (let i = 0; i < n; i++) {
+      const edge = v[i] - s[i], at = sharp[i] = clamp(Math.round(v[i] + gain * edge * clamp((Math.abs(edge) - 3) / 5, 0, 1)), 0, 255);   // দানা ধারালো হয় না
+      if (!ph[i] && a[i] - at > 25) { seen[at]++; sum++; }
+    }
+    for (let part = 0; black < 150 && (part += seen[black]) < sum * 0.3;) black++;
+    black = sum > n * 0.001 ? clamp(black, 5, 150) : 40;
     const curve = (b, bend) => Float32Array.from({ length: 256 }, (_, x) => 255 * clamp((x - b) / (WHITE - b), 0, 1) ** bend);
-    const text = curve(black, 1.25), picture = curve(black / 2, 1), colour = curve(black / 4, 0.95);
+    const text = curve(black, 1.25), picture = curve(Math.min(black, 80) / 2, 1), colour = curve(black / 4, 0.95);
     for (let i = 0, j = 0; i < n; i++, j += 3) {
-      const old = v[i], edge = old - s[i];
-      const at = clamp(Math.round(old + (Math.abs(edge) > 5 ? 0.9 * edge : 0)), 0, 255);
-      const gap = old - Math.min(d[j], d[j + 1], d[j + 2]);
+      const old = v[i], at = sharp[i], gap = old - Math.min(d[j], d[j + 1], d[j + 2]);
       let to = (ph[i] ? picture : text)[at];
       if (!ph[i] && gap > 20) to += (colour[at] - to) * Math.min(1, (gap - 20) / 30);   // রঙিন কালি ও সিল কালচে না হয়ে উজ্জ্বল থাকে
       // দানার রং কমে, কালি ও সিলের রং বাড়ে; কোনো রং ০ এর নিচে নামলে Uint8 এ ঘুরে সাদা হয়ে যেত, তাই সীমা
@@ -476,8 +499,21 @@ const Scan = (() => {
     }
   }
 
+  // ছবির বাইরের অংশে ধারের pixel টানা দাগ হয়ে থাকে, সেখানে কাগজের রং (বেশির ভাগ জায়গার রং) বসানো
+  function fillOutside(own, page, seen) {
+    const out = own(new cv.Mat()), d = page.data, mid = [0, 1, 2].map(c => {
+      const some = new Uint8Array(Math.ceil(d.length / 291));
+      for (let i = 0; i < some.length; i++) some[i] = d[i * 291 + c];
+      return some.sort()[some.length >> 1];
+    });
+    cv.threshold(seen, out, 254, 255, cv.THRESH_BINARY_INV);
+    cv.dilate(out, out, rect(own, 7));
+    page.setTo(new cv.Scalar(...mid, 0), out);
+  }
+
   // Punch এর ছিদ্র: ধারের কাছে ৩.৫-৯ মিমি এর নিরেট গোল জায়গা। কাছাকাছি একই রকম কয়েকটি থাকলে ভরাট করা গোল ঘর, তাই থাকবে।
-  function punchHoles(own, ink, mm) {
+  // চারপাশে পরিষ্কার কাগজ না থাকলে (file clip, ফিতা) ভরাট করলে গোল দাগ দেখা যায়, তাই সেটাও থাকবে।
+  function punchHoles(own, ink, lum, mm) {
     const w = ink.cols, h = ink.rows, out = own(cv.Mat.zeros(h, w, cv.CV_8U)), solid = own(new cv.Mat()), S = own(new cv.Mat()), found = [];
     cv.morphologyEx(ink, solid, cv.MORPH_OPEN, rect(own, Math.round(2.2 * mm) | 1));   // অক্ষর আর রেখা মুছে শুধু মোটা জায়গা থাকে
     const count = cv.connectedComponentsWithStats(ink, own(new cv.Mat()), S, own(new cv.Mat()));
@@ -487,7 +523,17 @@ const Scan = (() => {
       if (big > 3.5 * mm && big < 9 * mm && Math.min(cw, ch) > 0.65 * big && area > 0.6 * cw * ch && side < 28 * mm &&
         solid.ucharPtr(p[1] | 0, p[0] | 0)[0]) found.push({ p, big });
     }
-    for (const { p, big } of found) {
+    const clean = ({ p, big }) => {
+      let all = 0, bad = 0;
+      for (let t = 0; t < 6.28; t += 0.05) for (const r of [big / 2 + 1.6 * mm, big / 2 + 2.4 * mm]) {
+        const x = Math.round(p[0] + r * Math.cos(t)), y = Math.round(p[1] + r * Math.sin(t));
+        if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        all++;
+        if (lum.data[y * w + x] < 215) bad++;
+      }
+      return bad < 0.15 * all;
+    };
+    for (const { p, big } of found.filter(clean)) {
       if (found.filter(o => dist(o.p, p) < 40 * mm).length < 3) cv.circle(out, new cv.Point(p[0], p[1]), Math.round(big / 2 + 1.3 * mm), new cv.Scalar(255), -1);
     }
     return out;
@@ -498,7 +544,7 @@ const Scan = (() => {
     const w = lum.cols, h = lum.rows, mm = Math.max(w, h) / 297, ink = own(new cv.Mat()), fat = own(new cv.Mat());
     cv.blur(lum, ink, new cv.Size(3, 3));
     cv.threshold(ink, ink, 205, 255, cv.THRESH_BINARY_INV);
-    const out = punchHoles(own, ink, mm), S = own(new cv.Mat()), labels = own(new cv.Mat()), groups = own(new cv.Mat());
+    const out = punchHoles(own, ink, lum, mm), S = own(new cv.Mat()), labels = own(new cv.Mat()), groups = own(new cv.Mat());
     cv.dilate(ink, fat, rect(own, Math.round(2.3 * mm) | 1));
     const count = cv.connectedComponentsWithStats(ink, labels, S, own(new cv.Mat()));
     cv.connectedComponents(fat, groups);
@@ -525,23 +571,25 @@ const Scan = (() => {
     return out;
   }
 
-  // image: ImageData। quad: চার কোনা (না দিলে নিজে খুঁজবে)। ফল: { image, quad, found }; found = কাগজের কিনারা পাওয়া গেছে কি না
+  // image: ImageData। quad: চার কোনা (না দিলে নিজে খুঁজবে)। ফল: { image, quad, found, blurry }; found = কাগজের কিনারা পাওয়া গেছে কি না, blurry = ছবি ঝাপসা
   function process(image, quad, rot = 0) {
     return scope(own => {
       const src = own(cv.matFromImageData(image));
       const found = quad || detectQuad(src);
       quad = found || FULL;
-      const page = flatten(own, src, quad, rot);
+      const seen = own(new cv.Mat()), page = flatten(own, src, quad, rot, seen);
       const { photo, lum } = normalise(own, page);
-      const deg = skewAngle(lum);
+      const blurry = isBlurry(own, lum), deg = skewAngle(lum);
       if (deg) {
         rotate(page, deg, cv.BORDER_REPLICATE);
         rotate(photo, deg, cv.BORDER_CONSTANT);
+        rotate(seen, deg, cv.BORDER_CONSTANT);
       }
-      magic(own, page, photo);
+      magic(own, page, photo, blurry);
+      fillOutside(own, page, seen);
       const rgba = own(new cv.Mat());
       cv.cvtColor(page, rgba, cv.COLOR_RGB2RGBA);
-      return { image: new ImageData(new Uint8ClampedArray(rgba.data), rgba.cols, rgba.rows), quad, found: !!found, deg };
+      return { image: new ImageData(new Uint8ClampedArray(rgba.data), rgba.cols, rgba.rows), quad, found: !!found, blurry, deg };
     });
   }
 

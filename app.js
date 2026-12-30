@@ -90,6 +90,7 @@ function addFiles(files, target, name) {
     dropEmpty(d);
   });
 }
+const BLURRY = 'ছবি ঝাপসা উঠেছে, তাই লেখা স্পষ্ট হবে না। ফোন স্থির রেখে, লেখা পরিষ্কার দেখা গেলে তবে আবার তুলুন।';
 const NO_EDGE = 'কাগজের কিনারা পাওয়া যায়নি, তাই পুরো ছবি রাখা হয়েছে। Page এর নিচের “কোনা” চেপে হাতে ঠিক করা যায়।';
 function cannotOpen(f, e) {
   console.error(e);
@@ -145,11 +146,12 @@ async function fix(page, canvas) {
   let all = true;
   for (const part of page.parts) {
     const from = canvas || await imageToCanvas(part.src);
-    const { image, quad, found } = make(from.getContext('2d').getImageData(0, 0, from.width, from.height), asQuad(part.quad), part.rot);
+    const { image, quad, found, blurry } = make(from.getContext('2d').getImageData(0, 0, from.width, from.height), asQuad(part.quad), part.rot);
     const [c, x] = canvasOf(image.width, image.height);
     x.putImageData(image, 0, 0);
     part.quad = quad;
     all = all && found;
+    if (blurry) troubles.push(BLURRY);
     done.push(c);
   }
   const c = page.card ? layCards(done, page.parts) : done[0];
