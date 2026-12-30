@@ -187,6 +187,7 @@
   <div class="cam-top">
     <button class="ico" id="cam-x" aria-label="Camera বন্ধ করুন"><svg><use href="#i-x"/></svg></button>
     <b id="cam-say" role="status"></b>
+    <button id="auto" aria-label="নিজে থেকে ছবি তোলা"><i></i>Auto</button>
     <button class="ico" id="torch" aria-label="Flash" aria-pressed="false"><svg><use href="#i-bolt"/></svg></button>
   </div>
   <div class="view">
@@ -194,6 +195,7 @@
       <video playsinline muted></video>
       <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><polygon></polygon></svg>
       <div class="guide"></div>
+      <p id="tip" role="status"></p>
       <div class="switch" id="many"><button aria-pressed="true">Single</button><button aria-pressed="false">Batch</button></div>
     </div>
     <div id="cam-off" hidden>

@@ -14,6 +14,15 @@ const Scan = (() => {
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   const rect = (own, w, h = w) => own(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(w, h)));
 
+  // ছোট থেকে বড় সাজালে part (0..1) জায়গায় যে মান থাকত, না সাজিয়েই
+  function rank(d, part) {
+    const seen = new Uint32Array(256);
+    for (let i = 0; i < d.length; i++) seen[d[i]]++;
+    let left = Math.floor(d.length * part), v = 0;
+    while ((left -= seen[v]) >= 0) v++;
+    return v;
+  }
+
   function shrink(own, src, long) {
     const k = long / Math.max(src.cols, src.rows), dst = own(new cv.Mat());
     cv.resize(src, dst, new cv.Size(Math.round(src.cols * k), Math.round(src.rows * k)), 0, 0, cv.INTER_AREA);
@@ -58,17 +67,18 @@ const Scan = (() => {
   }
 
   // strict: ছবিটি আগেই একবার কাটা (PDF এ বসানো), তাই চার পাশেই টেবিল স্পষ্ট দেখা গেলে তবেই আবার কাটা
-  function findPaper(src, strict) {
+  // long: কত বড় মাপে খোঁজা হবে; নিচের px মাপগুলো ৬০০ এর হিসাবে, অন্য মাপে সেই অনুপাতে। last: live camera য় আগের frame এর কোনা
+  function findPaper(src, strict, long = 600, last) {
     return scope(own => {
-      const img = shrink(own, src, 600), { cols: w, rows: h } = img;
+      const img = shrink(own, src, long), { cols: w, rows: h } = img, odd = v => Math.round((v * long / 600 - 1) / 2) * 2 + 1;
       cv.cvtColor(img, img, cv.COLOR_RGBA2RGB);
-      cv.medianBlur(img, img, 7);
-      const bright = Uint8Array.from(img.data).sort()[Math.floor(w * h * 3 * 0.97)];
+      cv.medianBlur(img, img, odd(7));
+      const bright = rank(img.data, 0.97);
       if (bright < 240) img.convertTo(img, -1, 240 / Math.max(bright, 40), 0);   // অন্ধকার ছবিতেও কিনারা স্পষ্ট হয়
       // লেখা এবং কাপড়/কাঠের নকশা মুছে নেওয়া কপি: এতে শুধু বড় জিনিসের কিনারা থাকে
       const plain = own(new cv.Mat()), wide = own(new cv.Mat());         // ধারে জায়গা বাড়িয়ে, নইলে কাগজ ও ছবির ধারের মাঝের সরু ফাঁকাও মুছে যায়
       cv.copyMakeBorder(img, wide, 16, 16, 16, 16, cv.BORDER_REPLICATE);
-      cv.morphologyEx(wide, wide, cv.MORPH_CLOSE, rect(own, 15));
+      cv.morphologyEx(wide, wide, cv.MORPH_CLOSE, rect(own, odd(15)));
       own(wide.roi(new cv.Rect(16, 16, w, h))).copyTo(plain);
       const gray = own(new cv.Mat()), plainGray = own(new cv.Mat()), hsv = own(new cv.Mat());
       cv.cvtColor(img, gray, cv.COLOR_RGB2GRAY);
@@ -82,7 +92,7 @@ const Scan = (() => {
       for (const [from, lo, hi] of [[gray, 20, 60], [plainGray, 10, 30], [gray, 50, 130]]) {
         const t = own(new cv.Mat()), m = own(new cv.Mat());
         cv.Canny(from, t, lo, hi);
-        cv.dilate(t, m, rect(own, 5));
+        cv.dilate(t, m, rect(own, odd(5)));
         cv.bitwise_or(edges, m, edges);
         thin.push(t);
         masks.push(m);
@@ -90,11 +100,11 @@ const Scan = (() => {
       for (const [chan, type] of [[gray, cv.THRESH_BINARY], [sat, cv.THRESH_BINARY_INV]]) {
         const m = own(new cv.Mat());
         cv.threshold(chan, m, 0, 255, type | cv.THRESH_OTSU);
-        cv.morphologyEx(m, m, cv.MORPH_OPEN, rect(own, 9));
+        cv.morphologyEx(m, m, cv.MORPH_OPEN, rect(own, odd(9)));
         masks.push(m);
       }
 
-      const px = plain.data.slice(), quads = lineQuads(own, thin.slice(0, 2), edges.data.slice(), px, w, h);      // slice: নতুন Mat বানালে .data অকেজো হতে পারে
+      const px = plain.data.slice(), solid = edges.data.slice(), quads = [];      // slice: নতুন Mat বানালে .data অকেজো হতে পারে
       for (const m of masks) {
         const contours = own(new cv.MatVector());
         cv.findContours(m, contours, own(new cv.Mat()), cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
@@ -107,13 +117,18 @@ const Scan = (() => {
           if (quad) quads.push([quad, 1]);
         }
       }
-      let best = null, bestScore = 0;
-      for (const [quad, need] of quads) {
-        const area = areaOf(quad) / (w * h);
-        if (area < 0.15) continue;
-        const score = area * paperEdge(px, w, h, quad, strict || area < 0.4 ? 4 : need, strict) ** 3;
-        if (score > bestScore) { bestScore = score; best = quad; }
-      }
+      let best = null, bestScore = 0, fit = 0;
+      const judge = list => {
+        for (const [quad, need] of list) {
+          const area = areaOf(quad) / (w * h);
+          if (area < 0.15) continue;
+          const most = area * (last && near(quad, last, w, h) ? 1.5 : 1);     // আগের frame এর কাছেরটা এগিয়ে, তাই দাগ লাফায় না
+          const edge = paperEdge(px, w, h, quad, strict || area < 0.4 ? 4 : need, strict, Math.cbrt(bestScore / most));
+          if (most * edge ** 3 > bestScore) { bestScore = most * edge ** 3; best = quad; fit = edge; }
+        }
+      };
+      judge(quads);
+      if (long === 600 || fit < 0.5) judge(lineQuads(own, thin.slice(0, 2), solid, px, w, h));   // live এ outline স্পষ্ট পেলে এই ধীর ধাপ লাগে না
       if (!best) return null;
       const xs = best.map(p => p[0]), ys = best.map(p => p[1]);
       const nearlyFull = Math.min(...xs) < 0.015 * w && Math.max(...xs) > 0.985 * w &&
@@ -128,16 +143,17 @@ const Scan = (() => {
 
   const cornersNearFrame = (q, w, h) =>
     q.every((p, i) => dist(p, [FULL[i][0] * w, FULL[i][1] * h]) < 0.025 * Math.max(w, h));
+  const near = (q, last, w, h) => q.every(([x, y], i) => dist([x, y], [last[i][0] * w, last[i][1] * h]) < 0.05 * Math.max(w, h));
   const areaOf = q => Math.abs(q.reduce((s, p, i) => { const z = q[(i + 1) % 4]; return s + p[0] * z[1] - z[0] * p[1]; }, 0)) / 2;
   const median = a => a.sort((x, y) => x - y)[a.length >> 1];
 
   // a→b রেখার দুই পাশের রং মেলানো। diff: কত আলাদা, lum: n এর উল্টো পাশ কত বেশি উজ্জ্বল।
-  // রেখার একদম কাছে (৪ px) মাপি: কাগজের কিনারায় রং হঠাৎ বদলায়, ছায়া বা ছোপে ধীরে।
+  // রেখার একদম কাছে (৬০০ মাপে ৪ px) মাপি: কাগজের কিনারায় রং হঠাৎ বদলায়, ছায়া বা ছোপে ধীরে।
   function acrossLine(d, w, h, a, b, nx, ny, step) {
-    const diff = [], lum = [];
+    const diff = [], lum = [], k = Math.round(Math.max(w, h) / 150);
     for (let t = 0.03; t <= 0.97; t += step) {
       const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
-      const ox = Math.round(x + nx * 4), oy = Math.round(y + ny * 4), ix = Math.round(x - nx * 4), iy = Math.round(y - ny * 4);
+      const ox = Math.round(x + nx * k), oy = Math.round(y + ny * k), ix = Math.round(x - nx * k), iy = Math.round(y - ny * k);
       if (Math.min(ox, oy, ix, iy) < 0 || Math.max(ox, ix) >= w || Math.max(oy, iy) >= h) continue;
       const o = (oy * w + ox) * 3, n = (iy * w + ix) * 3;
       diff.push(Math.max(Math.abs(d[o] - d[n]), Math.abs(d[o + 1] - d[n + 1]), Math.abs(d[o + 2] - d[n + 2])));
@@ -148,10 +164,10 @@ const Scan = (() => {
 
   // আঙুল, ভাঁজ বা পাশের কাগজে কোনা ঢাকা থাকলে পুরো outline মেলে না। তখন সোজা রেখাগুলো জোড়া দিয়ে চারকোনা বানাই।
   function lineQuads(own, thin, E, px, w, h) {
-    const sets = [[], []];
+    const sets = [[], []], k = Math.max(w, h) / 600;
     for (const t of thin) {
       const found = own(new cv.Mat());
-      cv.HoughLinesP(t, found, 1, Math.PI / 180, 40, 0.15 * Math.min(w, h), 12);
+      cv.HoughLinesP(t, found, 1, Math.PI / 180, Math.round(40 * k), 0.15 * Math.min(w, h), 12 * k);
       for (let i = 0, d = found.data32S; i < found.rows; i++) {
         const [x1, y1, x2, y2] = d.subarray(i * 4, i * 4 + 4), len = Math.hypot(x2 - x1, y2 - y1);
         const { diff } = acrossLine(px, w, h, [x1, y1], [x2, y2], (y2 - y1) / len, (x1 - x2) / len, 0.1);
@@ -166,7 +182,7 @@ const Scan = (() => {
     const [flat, tall] = sets.map((set, i) => {
       const keep = [];
       for (const l of set.sort((p, q) => q.len - p.len)) {
-        if (keep.length < 12 && !keep.some(o => Math.abs(o.mid - l.mid) < 5 && Math.abs(o.s - l.s) < 0.03)) keep.push(l);
+        if (keep.length < 12 && !keep.some(o => Math.abs(o.mid - l.mid) < 5 * k && Math.abs(o.s - l.s) < 0.03)) keep.push(l);
       }
       const end = (i ? w : h) - 1;
       return [...keep, { a: 0, s: 0, mid: 0 }, { a: end, s: 0, mid: end }].sort((p, q) => p.mid - q.mid);
@@ -210,7 +226,8 @@ const Scan = (() => {
 
   // রেখার দুই পাশে রং আলাদা হলে তবেই সেটা কাগজের কিনারা। Page এর ভেতরের table/box এ দুই পাশই সাদা,
   // তাই সেগুলো বাদ পড়ে। need: অন্তত কত পাশ ছবিতে দেখা যেতে হবে। ফল 0 (কাগজ নয়) থেকে 1।
-  function paperEdge(d, w, h, q, need, strict) {
+  // floor: এর বেশি না হলে ফল কাজে লাগবে না, তাই বোঝা গেলেই থামি।
+  function paperEdge(d, w, h, q, need, strict, floor) {
     const cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4;
     let total = 0, seen = 0, weak = 0, dim = 0;
     const fits = [];
@@ -226,7 +243,9 @@ const Scan = (() => {
       total += Math.min(c, 60) / 60 * good * good;
       fits.push(good);
       seen++;
+      if (weak > 1 || dim > 2 || (total + 3 - i) / (seen + 3 - i) <= floor) return 0;
     }
+    if (total / seen * 0.7 ** (4 - seen) <= floor) return 0;
     if (seen < need || weak > (seen === 4 ? 1 : 0) || dim > Math.max(0, seen - 2) || ((seen < 3 || strict) && !otherOutside(d, w, h, q))) return 0;
     // আসল কিনারা প্রায় পুরোটা জুড়েই স্পষ্ট, রঙের ছোপ বা ভাঁজের ধার ভাঙা ভাঙা। তাই সবচেয়ে দুর্বল দুই পাশ দেখি।
     // একটি পাশ ঢাকা থাকতে পারে, তখন বাকিগুলো জোরালো আর বাইরের রং আলাদা হতে হবে।
@@ -466,6 +485,14 @@ const Scan = (() => {
     return Float32Array.from(sharp).sort()[sharp.length >> 2] < 0.56;   // নমুনায় ধারালো ছবি ০.৬৩ থেকে ০.৭৯, ঝাপসা ০.৩৫ থেকে ০.৫০
   }
 
+  // Camera র এক টুকরা ছবি ঝাপসা কি না (কাগজের মান ২৫৫ এ এনে, যেমন isBlurry চায়)
+  const blurry = image => scope(own => {
+    const g = own(new cv.Mat());
+    cv.cvtColor(own(cv.matFromImageData(image)), g, cv.COLOR_RGBA2GRAY);
+    g.convertTo(g, -1, 255 / Math.max(rank(g.data, 0.9), 1), 0);
+    return isBlurry(own, g);
+  });
+
   function magic(own, page, photo, blurry) {
     const w = page.cols, h = page.rows, n = w * h, top = own(new cv.Mat(h, w, cv.CV_8U)), soft = own(new cv.Mat()), wide = own(new cv.Mat());
     cv.blur(page, page, new cv.Size(3, 3));   // রঙের দানা কমে; ধার আসে নিচের top থেকে
@@ -593,9 +620,11 @@ const Scan = (() => {
     });
   }
 
-  // শুধু কাগজের চার কোনা খোঁজা (live camera র সবুজ দাগের জন্য)
-  const detect = image => scope(own => {
-    const quad = detectQuad(own(cv.matFromImageData(image)));
+  // শুধু কাগজের চার কোনা খোঁজা, camera র frame এ। fast: live দাগের জন্য ছোট মাপে; last: আগের frame এর কোনা।
+  // Camera র ছবিতে PDF এর মতো সাদা ধার থাকে না; উজ্জ্বল আলোয় কাগজ খাঁটি সাদা দেখালে photoBox/isDigital ভুল করত, তাই সেগুলো বাদ।
+  const LIVE = 320;
+  const detect = (image, fast, last) => scope(own => {
+    const quad = findPaper(own(cv.matFromImageData(image)), false, fast ? LIVE : 600, last);
     return quad === FULL ? null : quad;
   });
 
@@ -610,5 +639,5 @@ const Scan = (() => {
     });
   }
 
-  return { process, detect, crop, FULL };
+  return { process, detect, blurry, crop, FULL };
 })();

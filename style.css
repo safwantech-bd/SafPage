@@ -220,10 +220,15 @@ main > section { animation: enter .25s ease-out; }
 
 /* ---------- Camera ---------- */
 .cam { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; background: #000; color: #fff; }
-.cam-top { display: flex; align-items: center; justify-content: space-between; min-height: 60px; padding: 8px 12px; }
-.cam-top::after { content: ""; width: 44px; }
-.cam-top:has(#torch:not([hidden]))::after { display: none; }
-.cam-top b { font-weight: 600; }
+.cam-top { display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 8px 12px; }
+.cam-top b { flex: 1; font-weight: 600; text-align: center; }
+#auto { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 22px; color: #b9c4c0; font-size: 15px; }
+#auto i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid currentColor; }
+#auto[aria-pressed=true] { background: #00a88440; color: #2fd3ae; font-weight: 650; }
+#auto[aria-pressed=true] i { background: currentColor; }
+#tip { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); width: max-content; max-width: 92%; margin: 0; padding: 8px 16px; border-radius: 20px; background: #000000a6; font-size: 15px; text-align: center; }
+#tip:empty { display: none; }
+#finder.hold polygon { fill: #00a88455; stroke-width: 6px; }
 #torch[aria-pressed=true] { background: #ffd34d; color: #000; }
 .view { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
 #finder video { display: block; --r: .75; width: min(100vw, calc((100dvh - 270px) * var(--r))); aspect-ratio: var(--r); background: #111; }

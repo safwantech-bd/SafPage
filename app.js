@@ -83,7 +83,7 @@ function addFiles(files, target, name) {
         } else {
           if (files.length > 1) say(`Page ঠিক হচ্ছে: ${bn(files.indexOf(f) + 1)} / ${bn(files.length)}`);
           else say('Page ঠিক হচ্ছে…');
-          if (!await addPage(d, await imageToCanvas(f), A4_LONG)) troubles.push(NO_EDGE);
+          if (!await addPage(d, await imageToCanvas(f), A4_LONG, f.quad)) troubles.push(NO_EDGE);
         }
       } catch (e) { cannotOpen(f, e); }
     }
@@ -112,8 +112,9 @@ async function* pdfPages(file) {
   await pdf.destroy();
 }
 
-async function addPage(d, canvas, longPt) {
-  const page = { id: newId(), card: false, longPt, parts: [{ src: await toJpeg(canvas, 0.92), quad: null, rot: 0 }] };
+// quad: live camera তোলার সময়ই কোনা পেলে সেটা, না হলে fix() নিজে খোঁজে
+async function addPage(d, canvas, longPt, quad = null) {
+  const page = { id: newId(), card: false, longPt, parts: [{ src: await toJpeg(canvas, 0.92), quad, rot: 0 }] };
   const found = await fix(page, canvas);
   await keep(d, page);
   return found;
@@ -127,7 +128,7 @@ function addCard(shots) {
     say('কার্ড বসানো হচ্ছে…');
     const page = { id: newId(), card: true, longPt: A4_LONG, parts: [] };
     for (const f of shots) {
-      try { page.parts.push({ src: await toJpeg(await imageToCanvas(f), 0.92), quad: null, rot: 0 }); }
+      try { page.parts.push({ src: await toJpeg(await imageToCanvas(f), 0.92), quad: f.quad || null, rot: 0 }); }
       catch (e) { cannotOpen(f, e); }
     }
     if (page.parts.length) {

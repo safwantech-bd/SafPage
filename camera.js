@@ -1,8 +1,13 @@
-// App এর ভেতরের live camera: কাগজের কিনারা দেখায়, ছবি তোলে, তারপর addFiles() বা addCard() এ দেয়।
+// App এর ভেতরের live camera: কাগজের কিনারা দেখায়, স্থির হলে নিজে থেকে ছবি তোলে, তারপর addFiles() বা addCard() এ দেয়।
 const Camera = (() => {
-  const video = $('#finder video'), edge = $('#finder polygon'), shutter = $('#shutter');
+  const video = $('#finder video'), edge = $('#finder polygon'), shutter = $('#shutter'), tip = $('#tip');
   let stream = null, turn = 0;                 // turn: কতবার খোলা/বন্ধ হয়েছে; দেরিতে আসা camera চেনার জন্য
-  let shots = [], kind = 'scan', target, many = false, missed = 0;
+  let shots = [], kind = 'scan', target, many = false;
+  let quad = null, missed = 0;                 // এখনকার সবুজ দাগ (০..১), আর পর পর কতবার কাগজ পাওয়া যায়নি
+  let base = null, since = 0;                  // দাগটা কোথায় কখন থেকে স্থির
+  let done = null;                             // শেষ তোলা কাগজের ছোট নমুনা; কাগজ না বদলানো পর্যন্ত আবার তোলা হয় না
+  let auto = true;
+  try { auto = localStorage.getItem('auto') !== 'off'; } catch (e) { console.warn(e); }   // site data বন্ধ থাকলে পড়া যায় না
 
   async function open(k, d) {
     if (k !== kind || d !== target) shots = [];
@@ -13,10 +18,10 @@ const Camera = (() => {
     $('#cam-off').hidden = true;
     $('#finder').hidden = $('#torch').hidden = true;
     shutter.disabled = true;
+    lose();
+    done = null;
     try {
-      const s = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 2560 }, height: { ideal: 1920 } },
-      });
+      const s = await start(4000, 3000).catch(e => { if (e.name === 'NotAllowedError') throw e; console.warn(e); return start(1920, 1440); });   // কিছু ফোন বড় মাপে চালু হয় না
       if (mine !== turn) return stop(s);
       stream = s;
     } catch (e) {
@@ -31,8 +36,14 @@ const Camera = (() => {
     $('#torch').hidden = !can.torch;
     if (can.focusMode?.includes('continuous') && track.getSettings().focusMode !== 'continuous') track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(console.warn);
     $('#torch').setAttribute('aria-pressed', false);
+    tip.textContent = window.cv?.Mat ? '' : 'কাগজ চেনার অংশ load হচ্ছে…';
     cvReady.then(() => look(mine));
   }
+
+  // ছবি video র frame থেকেই নেওয়া হয়, তাই camera যত বড় দিতে পারে তত বড় চাওয়া হয়
+  const start = (w, h) => navigator.mediaDevices.getUserMedia({
+    video: { facingMode: 'environment', width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 24 } },
+  });
 
   function off(e) {
     $('#cam-off p').textContent = e.name === 'NotAllowedError'
@@ -46,7 +57,16 @@ const Camera = (() => {
     turn++;
     stop(stream);
     stream = video.srcObject = null;
-    edge.setAttribute('points', '');
+    lose();
+  }
+  function lose() {
+    quad = base = null;
+    draw(false);
+    tip.textContent = '';
+  }
+  function draw(hold) {
+    edge.setAttribute('points', quad ? quad.map(p => p.join()).join(' ') : '');
+    $('#finder').classList.toggle('hold', hold);
   }
 
   function paint() {
@@ -56,54 +76,129 @@ const Camera = (() => {
     $$('#many button').forEach((b, i) => { b.setAttribute('aria-pressed', !!i === many); });
     $('.modes').hidden = !!target || shots.length > 0;
     $('#many').hidden = kind === 'id' || shots.length > 0;
+    $('#auto').setAttribute('aria-pressed', auto);
     $('#done').hidden = !shots.length;
     if (!shots.length) return;
     showImage($('#done img'), shots.at(-1));
     $('#done span').textContent = bn(shots.length);
   }
 
-  // কয়েকবার পর পর না পেলে তবেই দাগ সরাই, নইলে কাঁপে
   function look(mine) {
     if (mine !== turn) return;
-    const w = video.videoWidth, h = video.videoHeight;
-    if (w && !shutter.disabled) {
-      const k = 600 / Math.max(w, h), [c, x] = canvasOf(Math.round(w * k), Math.round(h * k));
-      x.drawImage(video, 0, 0, c.width, c.height);
-      const quad = Scan.detect(x.getImageData(0, 0, c.width, c.height));
-      missed = quad ? 0 : missed + 1;
-      if (quad || missed > 3) edge.setAttribute('points', quad ? quad.map(p => p.join()).join(' ') : '');
-    }
-    setTimeout(look, 250, mine);
+    const from = performance.now();
+    if (video.videoWidth && !shutter.disabled) track(from);
+    const spent = performance.now() - from;
+    setTimeout(look, Math.min(250, Math.max(60, spent)), mine);      // ধীর ফোনেও যেন বাটন সাড়া দেয়
   }
 
-  // সম্ভব হলে camera র সবচেয়ে বড় মাপের ছবি, না হলে video র frame
+  const move = (p, q) => Math.max(...p.map(([x, y], i) => Math.hypot(x - q[i][0], y - q[i][1])));
+  const small = (from, w, h, long) => {
+    const k = long / Math.max(w, h), [c, x] = canvasOf(Math.round(w * k), Math.round(h * k));
+    x.drawImage(from, 0, 0, c.width, c.height);
+    return x.getImageData(0, 0, c.width, c.height);
+  };
+
+  // এক frame এ কাগজ খুঁজে দাগ বসানো; কাগজ পুরোটা দেখা গেলে, স্থির থাকলে ও লেখা ধারালো হলে নিজে থেকে তোলা
+  function track(now) {
+    const w = video.videoWidth, h = video.videoHeight, image = small(video, w, h, 480), found = Scan.detect(image, true, quad);
+    if (!found || (quad && !missed && move(found, quad) > 0.06)) {     // এক frame এর ভুলে দাগ লাফায় না, পর পর না পেলে তবেই সরে
+      if (++missed > 3) { lose(); done = null; }
+    } else {
+      missed = 0;
+      quad = quad && move(found, quad) < 0.03 ? quad.map((p, i) => p.map((v, j) => (v + found[i][j]) / 2)) : found;   // অল্প নড়লে গড়, নইলে কাঁপে
+      if (!base || move(quad, base) > 0.025) { base = quad; since = now; }
+    }
+    if (done && quad && !missed && change(sample(image, quad), done) > 0.38) done = null;
+
+    const area = quad ? Math.abs(quad.reduce((t, p, i) => { const z = quad[(i + 1) % 4]; return t + p[0] * z[1] - z[0] * p[1]; }, 0)) / 2 : 0;
+    const say = !quad ? 'পুরো কাগজটা frame এর ভেতরে আনুন'
+      : quad.flat().some(v => v < 0.01 || v > 0.99) ? 'সব কোনা দেখা যাচ্ছে না, একটু দূরে নিন'
+      : area < 0.2 ? 'ফোন আরও কাছে আনুন' : '';
+    const good = !say && !missed, held = now - since;
+    tip.textContent = say || (!auto ? '' : done ? (kind === 'id' ? 'কার্ড উল্টে দিন' : 'পরের page দিন') : 'ফোন স্থির রাখুন…');
+    draw(good && !done);
+    // Focus ঠিক হওয়ার জন্য একটু অপেক্ষা; তবু ঝাপসা থাকলে আটকে না থেকে তুলি, পরে app আবার তুলতে বলে
+    if (auto && good && !done && held > 900 && (held > 3000 || !Scan.blurry(middle(video, w, h)))) shoot();
+  }
+
+  // কাগজের ভেতরের ১২×১৬ ঘর আশপাশের ঘরের চেয়ে কতটা উজ্জ্বল (image: লম্বায় ৪৮০ px)। ফোন নড়লে বা ছায়া পড়লে প্রায় একই থাকে, page বদলালে বদলায়।
+  const NX = 12, NY = 16;
+  function sample({ data, width: w, height: h }, [a, b, c, d]) {
+    const cell = Array.from({ length: NX * NY }, (_, n) => {
+      const u = 0.06 + 0.88 * (n % NX + 0.5) / NX, v = 0.06 + 0.88 * (Math.floor(n / NX) + 0.5) / NY;       // ধার বাদ, সেখানে টেবিল ঢুকতে পারে
+      const [cx, cy] = [w, h].map((size, k) => Math.round(((a[k] * (1 - u) + b[k] * u) * (1 - v) + (d[k] * (1 - u) + c[k] * u) * v) * size));
+      return mean(cx, cy, 5, w, h, (x, y) => data[(y * w + x) * 4 + 1]);
+    });
+    return cell.map((v, n) => v / (mean(n % NX, Math.floor(n / NX), 2, NX, NY, (x, y) => cell[y * NX + x]) || 1) - 1);
+  }
+  function mean(cx, cy, r, w, h, at) {
+    let sum = 0, n = 0;
+    for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y++) for (let x = Math.max(0, cx - r); x <= Math.min(w - 1, cx + r); x++) { sum += at(x, y); n++; }
+    return n ? sum / n : 0;
+  }
+  // ০ = একই page, ১ = একদম আলাদা। আসল পাতায় একই page এ ০.২৮ পর্যন্ত, অন্য page এ ০.৪৭ থেকে।
+  const change = (p, q) => {
+    let far = 0, all = p.length * 2e-4;                              // প্রায় ফাঁকা page এ শুধু দানা মিলিয়ে যেন "আলাদা" না বলে
+    p.forEach((v, i) => { far += (v - q[i]) ** 2; all += v * v + q[i] ** 2; });
+    return far / all;
+  };
+
+  // কাগজের মাঝখানের টুকরা, শেষ page যে মাপে তৈরি হয় প্রায় সেই মাপে, যাতে লেখা ধারালো কি না বোঝা যায়
+  function middle(from, w, h) {
+    const q = quad || Scan.FULL, long = Math.max(...q.map((p, i) => Math.hypot((p[0] - q[(i + 1) % 4][0]) * w, (p[1] - q[(i + 1) % 4][1]) * h)));
+    const side = 640 * long / 2600, mid = n => q.reduce((t, p) => t + p[n], 0) / 4, [c, x] = canvasOf(640, 640);
+    x.drawImage(from, mid(0) * w - side / 2, mid(1) * h - side / 2, side, side, 0, 0, 640, 640);
+    return x.getImageData(0, 0, 640, 640);
+  }
+  function sharpness(from, w, h) {
+    const { data: d } = middle(from, w, h);
+    let sum = 0;
+    for (let j = 1; j < d.length - 8; j += 4) sum += (d[j + 8] - d[j]) ** 2;   // পাশাপাশি pixel এর তফাত (সবুজ)
+    return sum;
+  }
+
+  // ছবি আসে video র frame থেকে: সেখানে focus আগেই ঠিক থাকে, আর সবুজ দাগ যা দেখায় ছবিতেও তা-ই থাকে।
+  // takePhoto() তে Android এর Chrome preview বন্ধ করে focus এর অপেক্ষা ছাড়াই প্রথম frame টা নেয়, তাই ছবি ঝাপসা হয়।
+  // Camera ছোট frame দিলে তবেই সেটা চেষ্টা করা হয়, আর সত্যিই বেশি ধারালো হলে তবেই নেওয়া হয়।
   async function photo() {
-    if (window.ImageCapture) {
-      const cap = new ImageCapture(stream.getVideoTracks()[0]);
-      const late = new Promise((_, fail) => setTimeout(fail, 8000, new Error('takePhoto দেরি করছে')));
-      const full = async () => {
-        const { imageWidth: w, imageHeight: h } = await cap.getPhotoCapabilities();
-        return cap.takePhoto({ imageWidth: w.max, imageHeight: h.max });
-      };
-      try { return await Promise.race([full().catch(e => { console.warn(e); return cap.takePhoto(); }), late]); }   // কিছু ফোন মাপ বলে দিলে নেয় না
-      catch (e) { console.warn(e); }
+    let best = await sharpestFrame(), last = quad;
+    if (!best) return null;
+    if (window.ImageCapture && Math.max(best.width, best.height) < 2400) {
+      try {
+        const big = await imageToCanvas(await fullPhoto());
+        if (sharpness(big, big.width, big.height) > sharpness(best, best.width, best.height)) { best = big; last = null; }   // এতে চারপাশ কম-বেশি আসতে পারে, তাই live এর কোনা মেলে না
+      } catch (e) { console.warn(e); }
     }
-    return sharpestFrame();
+    const { width: w, height: h } = best, corners = window.cv?.Mat ? Scan.detect(small(best, w, h, 600), false, last) || last : null;
+    const blob = await toJpeg(best, 0.95);
+    blob.quad = corners;
+    done = corners && sample(small(best, w, h, 480), corners);
+    return blob;
   }
 
-  // video র এক একটা frame হাত কাঁপা বা focus খোঁজার সময় ঝাপসা হয়, তাই পর পর ৫টির মধ্যে সবচেয়ে ধারালোটা
+  function fullPhoto() {
+    const cap = new ImageCapture(stream.getVideoTracks()[0]);
+    const late = new Promise((_, fail) => setTimeout(fail, 4000, new Error('takePhoto দেরি করছে')));
+    const full = async () => {
+      const { imageWidth: w, imageHeight: h } = await cap.getPhotoCapabilities();
+      return cap.takePhoto({ imageWidth: w.max, imageHeight: h.max });
+    };
+    return Promise.race([full().catch(e => { console.warn(e); return cap.takePhoto(); }), late]);   // কিছু ফোন মাপ বলে দিলে নেয় না
+  }
+
+  // হাত কাঁপলে এক একটা frame ঝাপসা হয়, তাই পর পর ৩টির মধ্যে সবচেয়ে ধারালোটা
   async function sharpestFrame() {
-    let best = null, top = -1;
-    for (let i = 0; i < 5 && stream; i++) {
-      if (i) await new Promise(r => setTimeout(r, 120));
-      const [c, x] = canvasOf(video.videoWidth, video.videoHeight), side = Math.min(700, c.width, c.height);
-      x.drawImage(video, 0, 0);
-      const { data: d } = x.getImageData((c.width - side) >> 1, (c.height - side) >> 1, side, side);
-      let sum = 0;
-      for (let j = 1; j < d.length - 8; j += 4) sum += (d[j + 8] - d[j]) ** 2;   // পাশাপাশি pixel এর তফাত (সবুজ)
-      if (sum > top) { top = sum; best = c; }
+    let best = null, top = -1, spare = null;
+    for (let i = 0; i < 3 && stream; i++) {
+      if (i) await new Promise(r => setTimeout(r, 100));
+      const c = spare || document.createElement('canvas');         // ১২ MP এর canvas, তাই দুটোর বেশি বানানো হয় না
+      c.width = video.videoWidth;
+      c.height = video.videoHeight;
+      c.getContext('2d').drawImage(video, 0, 0);
+      const now = sharpness(c, c.width, c.height);
+      if (now > top) { spare = best; best = c; top = now; } else spare = c;
     }
-    return best && toJpeg(best, 0.95);
+    return best;
   }
 
   function take(files) {
@@ -119,15 +214,24 @@ const Camera = (() => {
     else addFiles(got, target, target ? '' : 'Scan ' + stamp());
   }
 
-  shutter.onclick = async () => {
+  async function shoot() {
+    if (shutter.disabled) return;
     shutter.disabled = true;
     const mine = turn;
     $('#finder').classList.add('flash');
-    const blob = await photo();
+    const blob = await photo().catch(e => { console.error(e); return null; });
     $('#finder').classList.remove('flash');
     if (mine !== turn) return;
     shutter.disabled = false;
-    take([blob]);
+    base = null;                                 // পরেরটার জন্য আবার শুরু থেকে স্থির থাকতে হবে
+    if (blob) take([blob]);
+  }
+  shutter.onclick = shoot;
+  $('#auto').onclick = () => {
+    auto = !auto;
+    base = null;
+    paint();
+    try { localStorage.setItem('auto', auto ? 'on' : 'off'); } catch (e) { console.warn(e); }
   };
   $('#done').onclick = finish;
   $$('#many button').forEach((b, i) => { b.onclick = () => { many = !!i; paint(); }; });
