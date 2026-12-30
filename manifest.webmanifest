@@ -1,10 +1,10 @@
 {
-  "name": "S Scanner",
-  "short_name": "S Scanner",
+  "name": "Safwan Scan",
+  "short_name": "Safwan Scan",
   "lang": "bn",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#e6f4f0",
   "theme_color": "#d9f1ea",
-  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
+  "icons": [{ "src": "logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
 }

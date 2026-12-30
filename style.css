@@ -73,6 +73,7 @@ main > section { animation: enter .2s ease-out; }
   height: 50px; margin-bottom: 12px; padding: 0 4px; border-radius: 25px;
 }
 .logo { width: 34px; height: 34px; margin-left: 4px; border-radius: 10px; }
+.logo-name { margin-left: 4px; font-size: 16px; letter-spacing: -.01em; white-space: nowrap; }
 .search { flex: 1; display: flex; align-items: center; gap: 10px; height: 100%; padding: 0 12px; border-radius: 25px; color: var(--soft); cursor: text; }
 .search svg { width: 20px; height: 20px; }
 .search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font: inherit; font-size: 16px; color: var(--ink); }
@@ -176,6 +177,9 @@ main > section { animation: enter .2s ease-out; }
 .panel dl div { padding: 8px 12px; border-radius: 13px; background: var(--fill); }
 .panel dt { color: var(--soft); font-size: 13px; }
 .panel dd { font-size: 18px; font-weight: 700; white-space: nowrap; }
+.credit { padding: 22px 0 6px; color: var(--soft); font-size: 13px; text-align: center; }
+.credit img { width: 52px; height: 52px; margin: 0 auto 6px; border-radius: 15px; }
+.credit b { color: var(--ink); font-size: 16px; }
 
 /* ---------- একটি scan ---------- */
 [data-page=doc] .top { margin-bottom: 4px; }
@@ -365,11 +369,13 @@ dialog.full .btn:not(.main) { background: #ffffff26; border-color: #ffffff33; co
   #nav a:not([aria-current]):hover { background: var(--fill); }
   #nav .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 14px; font-size: 18px; font-weight: 750; letter-spacing: -.01em; }
   #nav .brand img { width: 34px; height: 34px; border-radius: 10px; }
+  #nav .brand span { line-height: 1.25; }
+  #nav .brand small { display: block; color: var(--soft); font-size: 12px; font-weight: 500; letter-spacing: 0; }
   #nav .note { display: flex; gap: 8px; margin-top: auto; padding: 10px 12px; border-radius: 16px; background: var(--fill); color: var(--soft); font-size: 13px; line-height: 1.45; }
   #nav .note svg { width: 18px; height: 18px; color: var(--go); }
   main { padding: var(--gap) 28px calc(var(--under) + 20px); }
   .top { top: var(--gap); }
-  .logo { display: none; }
+  .logo, .logo-name { display: none; }
   .bar, #chosen { left: calc(228px + var(--gap)); }
   #status { left: calc(50% + 114px); max-width: min(560px, calc(100vw - 290px)); }
 }
