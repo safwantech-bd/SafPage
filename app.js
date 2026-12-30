@@ -341,22 +341,90 @@ $('#name').onchange = e => {
 $('#name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
 $('#del-doc').onclick = () => doc && dropDocs([doc], `“${doc.name}” মুছবেন? মুছলে আর ফেরত আনা যাবে না।`);
 
-// ---------- download ----------
-$('#save').onclick = async () => {
-  if (running) return;
+// ---------- download ও share এর ফাইল ----------
+const fileName = name => name.replace(/[\\/:*?"<>|]/g, '-');    // এই চিহ্নগুলো ফাইলের নামে চলে না
+async function pdfFile(pages, name) {
   const list = await Promise.all(pages.map(async ({ out, w, h, longPt }) => {
     const k = longPt / Math.max(w, h);
     return { jpg: new Uint8Array(await out.arrayBuffer()), w, h, pw: w * k, ph: h * k };
   }));
-  download(buildPdf(list), doc.name + '.pdf');
-};
-$('#save-jpg').onclick = () => { if (!running) saveJpgs(pages.map(p => p.out), doc.name); };
+  return new File([buildPdf(list)], fileName(name) + '.pdf', { type: 'application/pdf' });
+}
+const jpgFiles = (blobs, name) => blobs.map((b, i) =>
+  new File([b], fileName(name) + (blobs.length > 1 ? ` - ${i + 1}.jpg` : '.jpg'), { type: 'image/jpeg' }));
 
-async function saveJpgs(blobs, name) {
-  for (const [i, blob] of blobs.entries()) {
-    download(blob, blobs.length > 1 ? `${name} - ${i + 1}.jpg` : `${name}.jpg`);
+async function save(files) {
+  for (const f of files) {
+    download(f, f.name);
     await new Promise(r => setTimeout(r, 400));                 // একসাথে অনেকগুলো দিলে browser কিছু বাদ দেয়
   }
+}
+$('#save').onclick = async () => { if (!running) save([await pdfFile(pages, doc.name)]); };
+$('#save-jpg').onclick = () => { if (!running) save(jpgFiles(pages.map(p => p.out), doc.name)); };
+
+// ---------- share ----------
+// কোনো website নিজে WhatsApp বা Gmail এ ফাইল বসাতে পারে না। তাই ফোনে ফাইলসহ ফোনের share তালিকা খোলে,
+// আর computer এ ফাইল download হয়ে WhatsApp Web বা Gmail খোলে।
+// ফাইল আগেই বানিয়ে রাখা হয়: চাপ দেওয়ার সাথে সাথে না খুললে browser share আটকে দেয়।
+const SITES = {
+  whatsapp: () => 'https://web.whatsapp.com/',
+  email: () => 'https://mail.google.com/mail/?view=cm&fs=1&su=' + encodeURIComponent($('#share-name').textContent),
+};
+const MAX_FILES = 10, MAX_BYTES = 50 * 1048576;                 // browser একবারে এর বেশি share করতে দেয় না
+let sharing = [], asJpg = false, ready = [];
+
+function openShare(list) {
+  if (running) return;
+  sharing = list;
+  $('#share-name').textContent = list.length > 1 ? `${list[0].name} ও আরও ${bn(list.length - 1)}টি` : list[0].name;
+  $('#share').showModal();
+  pack(false);
+}
+async function pack(jpg) {
+  const list = sharing, small = $('#share small'), hint = $('#share p'), files = [];
+  asJpg = jpg;
+  $$('#share .switch button').forEach((b, i) => b.setAttribute('aria-pressed', !!i === jpg));
+  $$('#share [data-to]').forEach(b => { b.disabled = true; });
+  small.textContent = 'ফাইল তৈরি হচ্ছে…';
+  try {
+    for (const d of list) {
+      const own = (await Store.pages(d)).filter(Boolean);
+      files.push(...jpg ? jpgFiles(own.map(p => p.out), d.name) : [await pdfFile(own, d.name)]);
+    }
+  } catch (e) { console.error(e); small.textContent = 'ফাইল তৈরি করা যায়নি'; return; }
+  if (list !== sharing || jpg !== asJpg) return;                // এর মধ্যে অন্য কিছু বাছা হয়েছে
+  ready = files;
+  const bytes = files.reduce((t, f) => t + f.size, 0), fits = files.length <= MAX_FILES && bytes <= MAX_BYTES;
+  const native = fits && !!navigator.canShare?.({ files });
+  small.textContent = `${bn(files.length)}টি ফাইল · ${mb(bytes)}`;
+  $$('#share [data-to]').forEach(b => { b.disabled = isPhone && !native && b.dataset.to !== 'save'; });
+  $('#share [data-to=more]').hidden = !native;
+  if (!isPhone) hint.textContent = 'WhatsApp Web বা Gmail খুলবে, আর ফাইলটি download হবে। Download হওয়া ফাইল সেখানে টেনে ছেড়ে দিন।';
+  else if (native) hint.textContent = 'এরপর ফোনের share তালিকা খুলবে, সেখানে WhatsApp, Gmail বা অন্য app বেছে নিন।';
+  else if (fits) hint.textContent = 'এই browser ফাইল share করতে পারে না। Chrome এ খুলুন, অথবা Download করে পাঠান।';
+  else hint.textContent = `একবারে ${bn(MAX_FILES)}টি ফাইল বা ${bn(MAX_BYTES / 1048576)} MB এর বেশি share করা যায় না। ${jpg ? 'PDF বেছে নিন' : 'কম scan বাছুন'}, অথবা Download করুন।`;
+}
+$('#share-doc').onclick = () => doc && openShare([doc]);
+$('#share-many').onclick = () => openShare(chosen);
+$$('#share .switch button').forEach((b, i) => { b.onclick = () => pack(!!i); });
+$$('#share [data-to]').forEach(b => { b.onclick = () => shareTo(b.dataset.to); });
+$('#share').onclick = e => { if (e.target === e.currentTarget) e.currentTarget.close(); };   // বাইরে চাপ দিলে বন্ধ
+
+async function shareTo(to) {
+  $('#share').close();
+  if (to === 'save') return save(ready);
+  if (isPhone || to === 'more') {
+    try { await navigator.share({ files: ready, title: $('#share-name').textContent }); }      // email এ title টি subject হয়
+    catch (e) {
+      if (e.name === 'AbortError') return;                      // user নিজে বাতিল করেছেন
+      console.error(e);
+      say('Share করা যায়নি। Download করে WhatsApp বা email এ যোগ করুন।');
+    }
+    return;
+  }
+  save(ready);
+  Object.assign(document.createElement('a'), { href: SITES[to](), target: '_blank', rel: 'noopener' }).click();
+  say(`ফাইল download হয়েছে। ${to === 'email' ? 'Gmail' : 'WhatsApp Web'} এ সেটি টেনে ছেড়ে দিন।`);
 }
 
 // PDF থেকে ছবি: যেমন আছে তেমন, জমা থাকে না
@@ -368,7 +436,7 @@ const pdfToJpg = file => job(async () => {
       blobs.push(await toJpeg(canvas, 0.92));
     }
   } catch (e) { return cannotOpen(file, e); }
-  await saveJpgs(blobs, file.name.replace(/\.pdf$/i, ''));
+  await save(jpgFiles(blobs, file.name.replace(/\.pdf$/i, '')));
   troubles.push(`${bn(blobs.length)}টি ছবি download হয়েছে।`);
 });
 
@@ -506,7 +574,7 @@ function route() {
     if (l.hash === '#' + (at === 'doc' ? 'files' : at)) l.setAttribute('aria-current', 'page');
     else l.removeAttribute('aria-current');
   });
-  $('meta[name=theme-color]').content = at === 'camera' ? '#000000' : '#f4f7f6';
+  $('meta[name=theme-color]').content = at === 'camera' ? '#000000' : '#d9f1ea';
   scrollTo(0, 0);
   choose([]);
   if (last === 'camera') Camera.close();
