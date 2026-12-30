@@ -1,4 +1,4 @@
-// একটি page ঠিক করার সব ধাপ: auto crop → সোজা করা → কালো কিনারা মোছা → Magic Pro (উজ্জ্বল কাগজ, গাঢ় লেখা, আসল রং)।
+// একটি page ঠিক করার সব ধাপ: auto crop → সোজা করা → কালো কিনারা মোছা → বাঁকা লাইন সোজা করা → Magic Pro (উজ্জ্বল কাগজ, গাঢ় লেখা, আসল রং)।
 // global `cv` (lib/opencv.js) লাগে। মূল কাজ Scan.process()।
 const Scan = (() => {
   const MAX_LONG = 3000, MIN_LONG = 2200;   // output এর লম্বা দিক (px); A4 এ ৩০০০ px ≈ ২৫৭ DPI
@@ -463,10 +463,168 @@ const Scan = (() => {
     });
   }
 
-  function rotate(m, deg, border) {
-    const M = cv.getRotationMatrix2D(new cv.Point(m.cols / 2, m.rows / 2), deg, 1);
-    cv.warpAffine(m, m, M, m.size(), cv.INTER_CUBIC, border, new cv.Scalar(0));
-    M.delete();
+  // ---------- ৪ক. বাঁকা পাতা সোজা করা (Magic Pro এর মতো) ----------
+  // কাগজের কোনা ঠিক না মিললে বা পাতা ফুলে থাকলে শুধু ঘোরালে table বাঁকাই থাকে। তাই লেখার লাইন ও table এর রেখা খুঁজে
+  // পাতার ওপর জালের মতো ঘর বসাই, আর প্রতি ঘর এতটুকু সরাই যাতে শোয়ানো রেখা শোয়ানো, খাড়া রেখা খাড়া হয়।
+  const FIT = 1200, CELL = 75;                 // মাপার কপির লম্বা দিক (A4 এ ১ মিমি ≈ ৪ px); জালের ঘর
+
+  // জালের মান f, (x, y) জায়গায়; জালের বাইরে একই ঢালে এগোয়
+  function meshAt(f, nx, ny, x, y) {
+    const i = clamp(Math.floor(x / CELL), 0, nx - 2), j = clamp(Math.floor(y / CELL), 0, ny - 2), a = x / CELL - i, b = y / CELL - j, n = j * nx + i;
+    return (1 - b) * ((1 - a) * f[n] + a * f[n + 1]) + b * ((1 - a) * f[n + nx] + a * f[n + nx + 1]);
+  }
+
+  // জাল ধরে ছবি টানা; layers: একই মাপের [ছবি, INTER, BORDER]। পুরো map বড়, তাই কয়েক সারি করে
+  const warp = ({ X, Y, nx, ny, w, h }, ...layers) => scope(own => {
+    const { cols: W, rows: H } = layers[0][0], kx = W / w, ky = H / h, ROWS = 256;
+    const from = layers.map(([m]) => { const c = own(new cv.Mat()); m.copyTo(c); return c; });
+    const none = own(new cv.Mat()), at = Array.from({ length: W }, (_, x) => { const u = ((x + 0.5) / kx - 0.5) / CELL, i = clamp(Math.floor(u), 0, nx - 2); return [i, u - i]; });
+    for (let top = 0; top < H; top += ROWS) {
+      const n = Math.min(ROWS, H - top), map = new cv.Mat(n, W, cv.CV_32FC2), D = map.data32F;
+      for (let y = 0, o = 0; y < n; y++) {
+        const v = ((top + y + 0.5) / ky - 0.5) / CELL, j = clamp(Math.floor(v), 0, ny - 2), b = v - j;
+        const row = F => Array.from({ length: nx }, (_, i) => (1 - b) * F[j * nx + i] + b * F[(j + 1) * nx + i]), px = row(X), py = row(Y);
+        for (let x = 0; x < W; x++) {
+          const [i, a] = at[x];
+          D[o++] = (px[i] + a * (px[i + 1] - px[i]) + 0.5) * kx - 0.5;
+          D[o++] = (py[i] + a * (py[i + 1] - py[i]) + 0.5) * ky - 0.5;
+        }
+      }
+      layers.forEach(([m, how, border], i) => {
+        const part = new cv.Mat(), to = m.roi(new cv.Rect(0, top, W, n));
+        cv.remap(from[i], part, map, none, how, border, new cv.Scalar(0));
+        part.copyTo(to);
+        part.delete(); to.delete();
+      });
+      map.delete();
+    }
+  });
+
+  // শোয়ানো রেখা ও লেখার লাইন: প্রতিটি [{ x, y }...] বিন্দু, ৮ px পর পর। text: ইংরেজির মতো মাত্রা ছাড়া লেখার লাইনও
+  function findLines(own, ink, text) {
+    const lines = [];
+    const collect = (parts, shortest, thick, trust) => {
+      const joined = own(new cv.Mat()), L = own(new cv.Mat()), S = own(new cv.Mat());
+      cv.morphologyEx(parts, joined, cv.MORPH_CLOSE, rect(own, 61, 1));           // একই লাইনের শব্দগুলো জোড়া
+      const count = cv.connectedComponentsWithStats(joined, L, S, own(new cv.Mat())), at = L.data32S, on = parts.data, w = parts.cols;
+      for (let c = 1; c < count; c++) {
+        const [x0, y0, cw, ch] = S.intPtr(c), pts = [];
+        if (cw < shortest || ch > cw / 2) continue;
+        for (let x = x0; x + 8 <= x0 + cw; x += 8) {
+          let sum = 0, n = 0, lo = 1e9, hi = 0;
+          for (let y = y0; y < y0 + ch; y++) for (let i = x; i < x + 8; i++) {
+            if (on[y * w + i] && at[y * w + i] === c) { sum += y; n++; lo = Math.min(lo, y); hi = Math.max(hi, y); }
+          }
+          if (n >= 16 && hi - lo < thick) pts.push({ x: x + 3.5, y: sum / n });
+        }
+        if (pts.length * 8 > shortest * 0.6) lines.push({ pts, trust, from: x0, to: x0 + cw });
+      }
+    };
+    const rules = own(new cv.Mat()), bars = own(new cv.Mat());
+    cv.dilate(ink, rules, rect(own, 1, 3));                                       // কাত রেখাও যেন টানা থাকে
+    cv.morphologyEx(rules, rules, cv.MORPH_OPEN, rect(own, text ? 25 : 33, 1));    // table এর রেখা ও বাংলার মাত্রা
+    collect(rules, 50, 10, 1);
+    if (text) {
+      cv.morphologyEx(ink, bars, cv.MORPH_CLOSE, rect(own, 9, 1));
+      cv.morphologyEx(bars, bars, cv.MORPH_OPEN, rect(own, 25, 1));
+      collect(bars, 120, 26, 0.2);
+    }
+    return lines;
+  }
+
+  // লেখার বাম ও ডান margin: বেশির ভাগ লাইনের মাথা এক রেখায় থাকলে সেটাও খাড়া রেখা (table ছাড়া চিঠিতে এটাই ভরসা)
+  function margins(lines, h) {
+    const out = [], bars = lines.filter(l => l.trust < 1);
+    for (const [end, k] of [['from', 0], ['to', -1]]) {
+      const ends = bars.map(l => ({ x: l.pts.at(k).y, y: l[end] }));                // x, y উল্টানো, যেমন level চায়
+      let best = [];
+      for (const p of ends) for (const q of ends) {
+        const s = (q.y - p.y) / (q.x - p.x), off = e => Math.abs(e.y - p.y - s * (e.x - p.x));
+        if (q.x - p.x < 0.2 * h || Math.abs(s) > 0.15) continue;
+        const on = ends.filter(e => off(e) < 4);
+        if (on.length > best.length && on.length > 5 && on.length > 0.6 * ends.filter(e => off(e) < 60).length) best = on;
+      }
+      if (best.length) out.push({ pts: best, trust: 1, margin: true });
+    }
+    return out;
+  }
+
+  // জালের প্রতি বিন্দুতে কতটা সরালে সব লাইন সমান হয় (least squares)। জাল সহজে মোচড়ায় না, আর যে লাইন বাকিদের সাথে মেলে না তার কথা কমে যায়।
+  function level(own, lines, nx, ny, stiff, least) {
+    const N = nx * ny, base = new Float64Array(N * N), long = l => (l.margin ? l.pts.at(-1).x - l.pts[0].x : l.pts.length * 8);
+    if (lines.length < 3 && !lines.some(l => l.margin) || lines.reduce((s, l) => s + Math.abs(long(l)), 0) < least) return null;
+    const bend = (...p) => { for (const [i, a] of p) for (const [j, b] of p) base[i * N + j] += stiff * a * b; };
+    for (let j = 0, i = 0; j < ny; j++) for (let k = 0; k < nx; k++, i++) {
+      base[i * N + i] += 0.01;
+      if (k > 0 && k < nx - 1) bend([i - 1, 1], [i, -2], [i + 1, 1]);
+      if (j > 0 && j < ny - 1) bend([i - nx, 1], [i, -2], [i + nx, 1]);
+      if (k && j) bend([i, 1.4], [i - 1, -1.4], [i - nx, -1.4], [i - nx - 1, 1.4]);
+    }
+    const all = lines.map(({ pts, trust }) => {
+      const mid = pts.reduce((s, p) => s + p.y, 0) / pts.length, mean = new Map();
+      const rows = pts.map(({ x, y }) => {
+        const i = clamp(Math.floor(x / CELL), 0, nx - 2), j = clamp(Math.floor(y / CELL), 0, ny - 2), a = x / CELL - i, b = y / CELL - j, n = j * nx + i;
+        const r = [[n, (1 - a) * (1 - b)], [n + 1, a * (1 - b)], [n + nx, (1 - a) * b], [n + nx + 1, a * b]];
+        for (const [k, v] of r) mean.set(k, (mean.get(k) || 0) + v / pts.length);
+        return { r, y: y - mid };
+      });
+      return { rows, mean: [...mean], trust, off: 0 };
+    });
+    let f;
+    for (const slack of [0, 6, 3, 2, 1.5]) {
+      const A = base.slice(), B = new Float64Array(N);
+      for (const { rows, mean, trust, off } of all) {
+        const t = slack ? trust / (1 + (off / slack) ** 2) ** 2 : trust, m = t * rows.length;
+        for (const { r, y } of rows) for (const [i, a] of r) {
+          B[i] -= t * a * y;
+          for (const [j, b] of r) A[i * N + j] += t * a * b;
+        }
+        for (const [i, a] of mean) for (const [j, b] of mean) A[i * N + j] -= m * a * b;
+      }
+      const X = own(new cv.Mat());
+      cv.solve(own(cv.matFromArray(N, N, cv.CV_64F, A)), own(cv.matFromArray(N, 1, cv.CV_64F, B)), X, cv.DECOMP_CHOLESKY);
+      f = X.data64F.slice();
+      for (const l of all) {
+        const mid = l.mean.reduce((s, [k, v]) => s + v * f[k], 0);
+        l.off = Math.sqrt(l.rows.reduce((s, { r, y }) => s + (y + r.reduce((q, [k, v]) => q + v * f[k], 0) - mid) ** 2, 0) / l.rows.length);
+      }
+    }
+    let good = 0, sum = 0;
+    lines.forEach((l, i) => { const n = Math.abs(long(l)) * l.trust; sum += n; if (all[i].off < 2) good += n; });
+    return good > 0.6 * sum ? f : null;        // বেশির ভাগ লাইন না মিললে (হাতের লেখা, নকশা) টানাটানি নয়
+  }
+
+  // ফল: জাল, যার প্রতি বিন্দুতে মূল ছবির কোন জায়গা আসবে; বদলানোর কিছু না থাকলে null
+  function straighten(lum, deg) {
+    return scope(own => {
+      const g = shrink(own, lum, FIT), { cols: w, rows: h } = g, nx = Math.ceil(w / CELL) + 1, ny = Math.ceil(h / CELL) + 1;
+      const c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180), cx = w / 2, cy = h / 2;
+      const node = fn => Float64Array.from({ length: nx * ny }, (_, i) => fn((i % nx) * CELL, Math.floor(i / nx) * CELL, i));
+      const mesh = { nx, ny, w, h, X: node((x, y) => cx + c * (x - cx) - s * (y - cy)), Y: node((x, y) => cy + s * (x - cx) + c * (y - cy)) };
+      const flat = { ...mesh };
+      for (let pass = 0; pass < 2; pass++) {
+        const now = own(new cv.Mat()), ink = own(new cv.Mat()), side = own(new cv.Mat());
+        cv.bitwise_not(g, now);
+        warp(mesh, [now, cv.INTER_LINEAR, cv.BORDER_CONSTANT]);
+        cv.morphologyEx(now, ink, cv.MORPH_TOPHAT, rect(own, 15));                // আশপাশের চেয়ে গাঢ় সরু জিনিস; ধূসর ঘর নয়
+        cv.threshold(ink, ink, 50, 255, cv.THRESH_BINARY);
+        cv.transpose(ink, side);
+        const text = findLines(own, ink, true), down = level(own, text, nx, ny, 0.3, 2 * w);
+        const across = level(own, [...findLines(own, side, false), ...margins(text, h)], ny, nx, 0.3, 0.2 * h);
+        if (!down && !across) break;
+        // খাড়া কিছু না থাকলে লেখার লাইন গড়ে যতটা ঘুরল, পাতাও ততটা ঘোরে
+        const turn = down && !across ? median(Array.from(down, (v, i) => (i % nx ? (v - down[i - 1]) / CELL : NaN)).filter(v => v === v)) : 0;
+        const { X, Y } = mesh, dy = i => (down ? down[i] : 0);
+        const dx = i => (across ? across[(i % nx) * ny + Math.floor(i / nx)] : -turn * (Math.floor(i / nx) * CELL - cy));
+        mesh.X = node((x, y, i) => meshAt(X, nx, ny, x - dx(i), y - dy(i)));
+        mesh.Y = node((x, y, i) => meshAt(Y, nx, ny, x - dx(i), y - dy(i)));
+        if (Math.max(...X.map((_, i) => Math.hypot(dx(i), dy(i)))) < 1) break;     // আর তেমন কিছু বাকি নেই
+      }
+      let most = 0;
+      mesh.X.forEach((x, i) => { most = Math.max(most, Math.hypot(x - flat.X[i], mesh.Y[i] - flat.Y[i])); });
+      if (most < 0.002 * FIT) return deg ? flat : null;
+      return mesh;
+    });
   }
 
   // ---------- ৫. Magic Pro: কাগজ সাদা, কালি গাঢ় ও ধারালো, রং উজ্জ্বল ----------
@@ -607,11 +765,8 @@ const Scan = (() => {
       const seen = own(new cv.Mat()), page = flatten(own, src, quad, rot, seen);
       const { photo, lum } = normalise(own, page);
       const blurry = isBlurry(own, lum), deg = skewAngle(lum);
-      if (deg) {
-        rotate(page, deg, cv.BORDER_REPLICATE);
-        rotate(photo, deg, cv.BORDER_CONSTANT);
-        rotate(seen, deg, cv.BORDER_CONSTANT);
-      }
+      const mesh = straighten(lum, deg);
+      if (mesh) warp(mesh, [page, cv.INTER_CUBIC, cv.BORDER_REPLICATE], [photo, cv.INTER_NEAREST, cv.BORDER_CONSTANT], [seen, cv.INTER_LINEAR, cv.BORDER_CONSTANT]);
       magic(own, page, photo, blurry);
       fillOutside(own, page, seen);
       const rgba = own(new cv.Mat());
