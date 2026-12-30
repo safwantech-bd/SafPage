@@ -1,7 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Safwan Scan: কোনা ভাঁজ করা কাগজ, যা নিজেই S। logo.png এটি থেকেই বানানো -->
-  <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12c79d"/><stop offset="1" stop-color="#00705a"/></linearGradient>
-  <path d="M0 0h512v512H0z" fill="url(#g)"/>
-  <path d="M160 104H320L376 160V183H236a17 17 0 0 0 0 34H352a24 24 0 0 1 24 24V384a24 24 0 0 1-24 24H160a24 24 0 0 1-24-24V329H276a17 17 0 0 0 0-34H160a24 24 0 0 1-24-24V128a24 24 0 0 1 24-24z" fill="#fff"/>
-  <path d="M320 104l56 56h-38a18 18 0 0 1-18-18z" fill="#8fdcc6"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Safwan Scan"><title>Safwan Scan</title><rect width="100" height="100" rx="23" fill="#00A884"/><path fill="#FFFFFF" d="M12 37.08V31A19 19 0 0 1 31 12H37.08V19.6H31A11.4 11.4 0 0 0 19.6 31V37.08ZM88 37.08V31A19 19 0 0 0 69 12H62.92V19.6H69A11.4 11.4 0 0 1 80.4 31V37.08ZM88 62.92V69A19 19 0 0 1 69 88H62.92V80.4H69A11.4 11.4 0 0 0 80.4 69V62.92ZM12 62.92V69A19 19 0 0 0 31 88H37.08V80.4H31A11.4 11.4 0 0 1 19.6 69V62.92Z"/><path fill="#FFFFFF" d="M47.61 54.33A13.57 13.57 0 0 1 47.61 27.2L47.61 35.86A4.9 4.9 0 0 0 47.61 45.67ZM47.38 27.2H63.45V35.86H47.38ZM47.38 45.67H52.62V54.33H47.38ZM52.39 45.67A13.57 13.57 0 0 1 52.39 72.8L52.39 64.14A4.9 4.9 0 0 0 52.39 54.33ZM35.41 64.14H52.62V72.8H35.41Z"/></svg>
