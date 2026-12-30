@@ -22,7 +22,7 @@ const Camera = (() => {
     done = null;
     if (isPhone && kind !== 'code') return off();
     try {
-      const s = await (kind === 'code' ? start(1920, 1080) : start(4000, 3000)).catch(e => { if (e.name === 'NotAllowedError') throw e; console.warn(e); return start(1920, 1440); });   // কিছু ফোন বড় মাপে চালু হয় না
+      const s = await start(4000, 3000).catch(e => { if (e.name === 'NotAllowedError') throw e; console.warn(e); return start(1920, 1440); });   // কিছু ফোন বড় মাপে চালু হয় না
       if (mine !== turn) return stop(s);
       stream = s;
     } catch (e) {
