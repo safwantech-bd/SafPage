@@ -4,7 +4,7 @@
   "lang": "en",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#e6f4f0",
-  "theme_color": "#d9f1ea",
+  "background_color": "#12142b",
+  "theme_color": "#e9ebee",
   "icons": [{ "src": "logo-focus.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
 }

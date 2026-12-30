@@ -11,7 +11,7 @@ const cvReady = new Promise((done, fail) => {
   s.src = 'lib/opencv.js';
   s.onload = () => (cv.Mat ? done() : (cv.onRuntimeInitialized = () => done()));
   s.onerror = () => fail(new Error('lib/opencv.js not found'));
-  document.head.append(s);
+  setTimeout(() => document.head.append(s), $('#splash') ? 2000 : 0);      // শুরুর logo চলার সময় load হলে সেটা আটকে যায়
 });
 
 let docs = [];                             // জমা থাকা সব scan, নতুনটা আগে (গঠন store.js এ)
@@ -72,6 +72,7 @@ function addFiles(files, target, name) {
   const d = target || startDoc(name || files[0].name.replace(/\.[^.]+$/, '') + ' (Scan)');
   open(d);
   return job(async () => {
+    making(d);
     say('Opening files…');
     for (const f of files) {
       try {
@@ -87,6 +88,7 @@ function addFiles(files, target, name) {
         }
       } catch (e) { cannotOpen(f, e); }
     }
+    making(null);
     dropEmpty(d);
   });
 }
@@ -125,6 +127,7 @@ function addCard(shots) {
   const d = startDoc('ID Card ' + stamp());
   open(d);
   return job(async () => {
+    making(d);
     say('Placing the card…');
     const page = { id: newId(), card: true, longPt: A4_LONG, parts: [] };
     for (const f of shots) {
@@ -135,6 +138,7 @@ function addCard(shots) {
       if (!await fix(page)) troubles.push(NO_EDGE);
       await keep(d, page);
     }
+    making(null);
     dropEmpty(d);
   });
 }
@@ -216,7 +220,12 @@ async function keep(d, page) {
   if (!d.pages.includes(page.id)) d.pages.push(page.id);
   await touch(d, page, () => Store.save(d, page));
   if (doc !== d) return;
-  if (!pages.some(p => p.id === page.id)) { pages.push(page); $('#pages').append(makeCard(page)); }
+  if (!pages.some(p => p.id === page.id)) {
+    pages.push(page);
+    const li = makeCard(page);
+    li.classList.add('new');
+    $('#pages').append(li);
+  }
   refresh();
 }
 
@@ -236,6 +245,13 @@ async function touch(d, first, save) {
 }
 
 // ---------- একটি scan এর পেজ ----------
+// যে scan এ এখন page তৈরি হচ্ছে, তার শেষে একটি কাগজের উপর scan এর আলো চলে (style.css এর .ghost)
+let maker = null;
+const ghost = Object.assign(document.createElement('li'), { className: 'ghost', innerHTML:
+  '<div class="shot"><svg viewBox="0 0 100 100" aria-hidden="true"><rect x="26" y="20" width="48" height="60" rx="4"/><path d="M34 33h20M34 43h32M34 53h32M34 63h22"/><use href="#i-focus"/></svg></div><p>Scanning…</p>' });
+function making(d) { maker = d; paintGhost(); }
+function paintGhost() { if (maker && maker === doc) $('#pages').append(ghost); else ghost.remove(); }
+
 function open(d) {
   const hash = '#doc/' + d.id;
   if (location.hash === hash) return;
@@ -258,6 +274,7 @@ async function showDoc(d) {
 }
 
 function refresh() {
+  paintGhost();
   pages.forEach((p, i) => { cardOf(p).querySelector('.no').textContent = i + 1; });
   $('#meta').textContent = `${date.format(doc.time)} · ${count(pages.length, 'page')} · ${mb(doc.bytes)}`;
   $('#save span').textContent = 'PDF Download';
@@ -574,7 +591,7 @@ function route() {
     if (l.hash === '#' + (at === 'doc' ? 'files' : at)) l.setAttribute('aria-current', 'page');
     else l.removeAttribute('aria-current');
   });
-  $('meta[name=theme-color]').content = at === 'camera' ? '#000000' : '#d9f1ea';
+  $('meta[name=theme-color]').content = at === 'camera' ? '#000000' : '#e9ebee';
   scrollTo(0, 0);
   choose([]);
   if (last === 'camera') Camera.close();

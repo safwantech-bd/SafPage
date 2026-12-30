@@ -1,6 +1,6 @@
 // Offline এ চলার জন্য: internet থাকলে নতুন ফাইল, না থাকলে আগে রাখা কপি।
 // no-cache: browser এর জমা কপি বদলেছে কি না প্রতিবার server কে জিজ্ঞাসা করে। নইলে upload এর পর ১০ মিনিট নতুন page এর সাথে পুরোনো style.css মিশে যায়
-const CACHE = 's-scanner', FILES = ['./', 'style.css', 'scan.js', 'pdf.js', 'store.js', 'app.js', 'code.js', 'camera.js', 'manifest.webmanifest', 'logo.svg', 'logo-focus.png', 'safwan-scan.svg', 'safwan-tech.svg',
+const CACHE = 's-scanner', FILES = ['./', 'style.css', 'scan.js', 'pdf.js', 'store.js', 'app.js', 'code.js', 'camera.js', 'motion.js', 'manifest.webmanifest', 'logo.svg', 'logo-focus.png', 'safwan-scan.svg', 'safwan-tech.svg',
   'lib/opencv.js', 'lib/pdf.min.js', 'lib/pdf.worker.min.js', 'lib/zxing.js', 'lib/zxing.wasm.js'];
 self.addEventListener('install', e => {
   self.skipWaiting();
