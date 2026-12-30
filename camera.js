@@ -20,9 +20,9 @@ const Camera = (() => {
     shutter.disabled = true;
     lose();
     done = null;
-    if (isPhone) return off();
+    if (isPhone && kind !== 'code') return off();
     try {
-      const s = await start(4000, 3000).catch(e => { if (e.name === 'NotAllowedError') throw e; console.warn(e); return start(1920, 1440); });   // কিছু ফোন বড় মাপে চালু হয় না
+      const s = await (kind === 'code' ? start(1920, 1080) : start(4000, 3000)).catch(e => { if (e.name === 'NotAllowedError') throw e; console.warn(e); return start(1920, 1440); });   // কিছু ফোন বড় মাপে চালু হয় না
       if (mine !== turn) return stop(s);
       stream = s;
     } catch (e) {
@@ -37,7 +37,8 @@ const Camera = (() => {
     $('#torch').hidden = !can.torch;
     if (can.focusMode?.includes('continuous') && track.getSettings().focusMode !== 'continuous') track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(console.warn);
     $('#torch').setAttribute('aria-pressed', false);
-    tip.textContent = window.cv?.Mat ? '' : 'কাগজ চেনার অংশ load হচ্ছে…';
+    if (kind === 'code') return Code.watch(video, () => mine === turn);
+    tip.textContent = window.cv?.Mat ? '' : 'Loading paper detection…';
     cvReady.then(() => look(mine));
   }
 
@@ -47,10 +48,10 @@ const Camera = (() => {
   });
 
   function off(e) {
-    $('#cam-off p').textContent = !e ? 'ফোনের camera দিয়ে ছবি তুলুন। তারপর নিজে থেকেই crop ও সোজা হবে।'
+    $('#cam-off p').textContent = !e ? 'Take a photo with your phone camera. It will be cropped and straightened automatically.'
       : e.name === 'NotAllowedError'
-      ? 'Camera ব্যবহারের অনুমতি নেই। Browser এর site settings থেকে অনুমতি দিন, অথবা নিচের বাটন ব্যবহার করুন।'
-      : 'এখানে camera চালু করা যাচ্ছে না। নিচের বাটন দিয়ে ছবি দিন।';
+      ? 'Camera access is blocked. Allow it in the browser site settings, or use the buttons below.'
+      : 'The camera cannot be started here. Use the buttons below to add an image.';
     $('#cam-off').hidden = false;
   }
 
@@ -60,6 +61,7 @@ const Camera = (() => {
     stop(stream);
     stream = video.srcObject = null;
     lose();
+    $('#codes').close();
   }
   function lose() {
     quad = base = null;
@@ -72,17 +74,18 @@ const Camera = (() => {
   }
 
   function paint() {
-    $('#cam-say').textContent = kind === 'scan' ? '' : shots.length ? 'এবার কার্ডের পেছনের দিক' : 'কার্ডের সামনের দিক';
-    $('#finder').classList.toggle('card', kind === 'id');
+    $('#cam-say').textContent = kind === 'scan' ? '' : kind === 'code' ? 'QR / Barcode' : shots.length ? 'Now the back of the card' : 'Front of the card';
+    $('.cam').classList.toggle('code', kind === 'code');
+    $('#finder').classList.toggle('card', kind !== 'scan');
     $$('.modes button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.kind === kind); });
     $$('#many button').forEach((b, i) => { b.setAttribute('aria-pressed', !!i === many); });
     $('.modes').hidden = !!target || shots.length > 0;
-    $('#many').hidden = kind === 'id' || shots.length > 0;
+    $('#many').hidden = kind !== 'scan' || shots.length > 0;
     $('#auto').setAttribute('aria-pressed', auto);
     $('#done').hidden = !shots.length;
     if (!shots.length) return;
     showImage($('#done img'), shots.at(-1));
-    $('#done span').textContent = bn(shots.length);
+    $('#done span').textContent = shots.length;
   }
 
   function look(mine) {
@@ -113,11 +116,11 @@ const Camera = (() => {
     if (done && quad && !missed && change(sample(image, quad), done) > 0.38) done = null;
 
     const area = quad ? Math.abs(quad.reduce((t, p, i) => { const z = quad[(i + 1) % 4]; return t + p[0] * z[1] - z[0] * p[1]; }, 0)) / 2 : 0;
-    const say = !quad ? 'পুরো কাগজটা frame এর ভেতরে আনুন'
-      : quad.flat().some(v => v < 0.01 || v > 0.99) ? 'সব কোনা দেখা যাচ্ছে না, একটু দূরে নিন'
-      : area < 0.2 ? 'ফোন আরও কাছে আনুন' : '';
+    const say = !quad ? 'Fit the whole page inside the frame'
+      : quad.flat().some(v => v < 0.01 || v > 0.99) ? 'Some corners are out of view, move back a little'
+      : area < 0.2 ? 'Move closer' : '';
     const good = !say && !missed, held = now - since;
-    tip.textContent = say || (!auto ? '' : done ? (kind === 'id' ? 'কার্ড উল্টে দিন' : 'পরের page দিন') : 'ফোন স্থির রাখুন…');
+    tip.textContent = say || (!auto ? '' : done ? (kind === 'id' ? 'Turn the card over' : 'Place the next page') : 'Hold still…');
     draw(good && !done);
     // Focus ঠিক হওয়ার জন্য একটু অপেক্ষা; তবু ঝাপসা থাকলে আটকে না থেকে তুলি, পরে app আবার তুলতে বলে
     if (auto && good && !done && held > 900 && (held > 3000 || !Scan.blurry(middle(video, w, h)))) shoot();
@@ -180,7 +183,7 @@ const Camera = (() => {
 
   function fullPhoto() {
     const cap = new ImageCapture(stream.getVideoTracks()[0]);
-    const late = new Promise((_, fail) => setTimeout(fail, 4000, new Error('takePhoto দেরি করছে')));
+    const late = new Promise((_, fail) => setTimeout(fail, 4000, new Error('takePhoto timed out')));
     const full = async () => {
       const { imageWidth: w, imageHeight: h } = await cap.getPhotoCapabilities();
       return cap.takePhoto({ imageWidth: w.max, imageHeight: h.max });
@@ -204,6 +207,12 @@ const Camera = (() => {
   }
 
   function take(files) {
+    if (kind === 'code') {
+      const mine = turn;
+      $('#cam-say').textContent = 'Reading…';
+      Code.read(files, () => mine === turn).then(paint);
+      return;
+    }
     shots.push(...files);
     if (kind === 'id' ? shots.length >= 2 : !many || !stream) finish();
     else paint();
@@ -244,7 +253,7 @@ const Camera = (() => {
     $('#torch').setAttribute('aria-pressed', on);
   };
   $('#cam-x').onclick = async () => {
-    if (shots.length && !await ask(`তোলা ${bn(shots.length)}টি ছবি বাদ দেবেন?`)) return;
+    if (shots.length && !await ask(`Discard ${count(shots.length, 'photo')}?`)) return;
     shots = [];
     location.replace(target ? '#doc/' + target.id : '#home');
   };

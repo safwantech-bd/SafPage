@@ -1,7 +1,7 @@
 {
   "name": "Safwan Scan",
   "short_name": "Safwan Scan",
-  "lang": "bn",
+  "lang": "en",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#e6f4f0",

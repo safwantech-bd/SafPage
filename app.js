@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-const bn = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
+const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const icon = name => `<svg><use href="#i-${name}"/></svg>`;
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const A4_LONG = 841.89;                    // pt
@@ -10,7 +10,7 @@ const cvReady = new Promise((done, fail) => {
   const s = document.createElement('script');
   s.src = 'lib/opencv.js';
   s.onload = () => (cv.Mat ? done() : (cv.onRuntimeInitialized = () => done()));
-  s.onerror = () => fail(new Error('lib/opencv.js পাওয়া যায়নি'));
+  s.onerror = () => fail(new Error('lib/opencv.js not found'));
   document.head.append(s);
 });
 
@@ -57,7 +57,7 @@ function say(text) {
 function job(work) {
   if (!running++) troubles = [];
   document.body.classList.add('busy');
-  queue = queue.then(work).catch(e => { console.error(e); troubles.push('কাজটি শেষ করা যায়নি।'); }).then(() => {
+  queue = queue.then(work).catch(e => { console.error(e); troubles.push('Something went wrong. Please try again.'); }).then(() => {
     if (--running) return;
     document.body.classList.remove('busy');
     say([...new Set(troubles)].join(' '));
@@ -72,17 +72,17 @@ function addFiles(files, target, name) {
   const d = target || startDoc(name || files[0].name.replace(/\.[^.]+$/, '') + ' (Scan)');
   open(d);
   return job(async () => {
-    say('ফাইল খোলা হচ্ছে…');
+    say('Opening files…');
     for (const f of files) {
       try {
         if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
           for await (const { canvas, longPt, i, n } of pdfPages(f)) {
-            say(`Page ঠিক হচ্ছে: ${bn(i)} / ${bn(n)}`);
+            say(`Processing page ${i} of ${n}`);
             await addPage(d, canvas, longPt);
           }
         } else {
-          if (files.length > 1) say(`Page ঠিক হচ্ছে: ${bn(files.indexOf(f) + 1)} / ${bn(files.length)}`);
-          else say('Page ঠিক হচ্ছে…');
+          if (files.length > 1) say(`Processing page ${files.indexOf(f) + 1} of ${files.length}`);
+          else say('Processing page…');
           if (!await addPage(d, await imageToCanvas(f), A4_LONG, f.quad)) troubles.push(NO_EDGE);
         }
       } catch (e) { cannotOpen(f, e); }
@@ -90,11 +90,11 @@ function addFiles(files, target, name) {
     dropEmpty(d);
   });
 }
-const BLURRY = 'ছবি ঝাপসা উঠেছে, তাই লেখা স্পষ্ট হবে না। ফোন স্থির রেখে, লেখা পরিষ্কার দেখা গেলে তবে আবার তুলুন।';
-const NO_EDGE = 'কাগজের কিনারা পাওয়া যায়নি, তাই পুরো ছবি রাখা হয়েছে। Page এর নিচের “কোনা” চেপে হাতে ঠিক করা যায়।';
+const BLURRY = 'The photo is blurry, so the text will not be clear. Hold the phone still and take it again once the text looks sharp.';
+const NO_EDGE = 'The paper edges were not found, so the full image was kept. Tap “Crop” below the page to adjust it by hand.';
 function cannotOpen(f, e) {
   console.error(e);
-  troubles.push(`খোলা যায়নি: ${f.name}${e.name === 'PasswordException' ? ' (password দেওয়া PDF)' : ''}।`);
+  troubles.push(`Could not open ${f.name}${e.name === 'PasswordException' ? ' (password-protected PDF)' : ''}.`);
 }
 
 async function* pdfPages(file) {
@@ -125,7 +125,7 @@ function addCard(shots) {
   const d = startDoc('ID Card ' + stamp());
   open(d);
   return job(async () => {
-    say('কার্ড বসানো হচ্ছে…');
+    say('Placing the card…');
     const page = { id: newId(), card: true, longPt: A4_LONG, parts: [] };
     for (const f of shots) {
       try { page.parts.push({ src: await toJpeg(await imageToCanvas(f), 0.92), quad: f.quad || null, rot: 0 }); }
@@ -190,7 +190,7 @@ function layCards(cards, parts) {
 }
 
 // ---------- জমা রাখা ----------
-const date = new Intl.DateTimeFormat('bn-BD', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+const date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
 function stamp() {
   const t = new Date(), two = n => String(n).padStart(2, '0');
   return `${t.getFullYear()}-${two(t.getMonth() + 1)}-${two(t.getDate())} ${two(t.getHours())}.${two(t.getMinutes())}`;
@@ -230,7 +230,7 @@ async function touch(d, first, save) {
     navigator.storage?.persist?.();        // জায়গা কম পড়লে browser যেন নিজে থেকে না মোছে
   } catch (e) {
     console.error(e);
-    troubles.push('এই device এ জমা রাখা যায়নি, এখনই PDF download করে নিন।');
+    troubles.push('Could not save on this device. Download the PDF now.');
   }
   renderLists();
 }
@@ -258,12 +258,12 @@ async function showDoc(d) {
 }
 
 function refresh() {
-  pages.forEach((p, i) => { cardOf(p).querySelector('.no').textContent = bn(i + 1); });
-  $('#meta').textContent = `${date.format(doc.time)} · ${bn(pages.length)} page · ${mb(doc.bytes)}`;
+  pages.forEach((p, i) => { cardOf(p).querySelector('.no').textContent = i + 1; });
+  $('#meta').textContent = `${date.format(doc.time)} · ${count(pages.length, 'page')} · ${mb(doc.bytes)}`;
   $('#save span').textContent = 'PDF Download';
   $$('[data-page=doc] .bar .btn').forEach(b => { b.disabled = !pages.length; });
 }
-const mb = bytes => bn((bytes / 1048576).toFixed(1)) + ' MB';
+const mb = bytes => (bytes / 1048576).toFixed(1) + ' MB';
 const cardOf = page => document.getElementById('p-' + page.id);
 
 function makeCard(page) {
@@ -280,12 +280,12 @@ function makeCard(page) {
   tools.append(rows);
   page.parts.forEach((part, i) => {
     const box = document.createElement('div');
-    if (page.card) box.innerHTML = `<span>${i ? 'পেছনে' : 'সামনে'}</span>`;
-    tool('crop', 'কোনা', () => openCrop(page, part), box);
-    tool('turn', 'ঘোরান', () => redo(page, part, { rot: (part.rot + 1) % 4 }), box);
+    if (page.card) box.innerHTML = `<span>${i ? 'Back' : 'Front'}</span>`;
+    tool('crop', 'Crop', () => openCrop(page, part), box);
+    tool('turn', 'Rotate', () => redo(page, part, { rot: (part.rot + 1) % 4 }), box);
     rows.append(box);
   });
-  tool('trash', 'বাদ', () => dropPage(page), tools);
+  tool('trash', 'Delete', () => dropPage(page), tools);
   showImage(li.querySelector('img'), page.out);
   return li;
 }
@@ -304,8 +304,8 @@ function redo(page, part, change) {
 
 async function dropPage(page) {
   if (running) return;
-  if (pages.length === 1) return dropDocs([doc], 'এটিই শেষ page। পুরো scan টি মুছবেন?');
-  if (!await ask('এই page টি মুছবেন?')) return;
+  if (pages.length === 1) return dropDocs([doc], 'This is the last page. Delete the whole scan?');
+  if (!await ask('Delete this page?')) return;
   const d = doc;
   pages = pages.filter(p => p !== page);
   cardOf(page).remove();
@@ -339,7 +339,7 @@ $('#name').onchange = e => {
   job(() => touch(d, null, () => Store.save(d)));
 };
 $('#name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
-$('#del-doc').onclick = () => doc && dropDocs([doc], `“${doc.name}” মুছবেন? মুছলে আর ফেরত আনা যাবে না।`);
+$('#del-doc').onclick = () => doc && dropDocs([doc], `Delete “${doc.name}”? This cannot be undone.`);
 
 // ---------- download ও share এর ফাইল ----------
 const fileName = name => name.replace(/[\\/:*?"<>|]/g, '-');    // এই চিহ্নগুলো ফাইলের নামে চলে না
@@ -376,7 +376,7 @@ let sharing = [], asJpg = false, ready = [];
 function openShare(list) {
   if (running) return;
   sharing = list;
-  $('#share-name').textContent = list.length > 1 ? `${list[0].name} ও আরও ${bn(list.length - 1)}টি` : list[0].name;
+  $('#share-name').textContent = list.length > 1 ? `${list[0].name} and ${list.length - 1} more` : list[0].name;
   $('#share').showModal();
   pack(false);
 }
@@ -385,24 +385,24 @@ async function pack(jpg) {
   asJpg = jpg;
   $$('#share .switch button').forEach((b, i) => b.setAttribute('aria-pressed', !!i === jpg));
   $$('#share [data-to]').forEach(b => { b.disabled = true; });
-  small.textContent = 'ফাইল তৈরি হচ্ছে…';
+  small.textContent = 'Preparing files…';
   try {
     for (const d of list) {
       const own = (await Store.pages(d)).filter(Boolean);
       files.push(...jpg ? jpgFiles(own.map(p => p.out), d.name) : [await pdfFile(own, d.name)]);
     }
-  } catch (e) { console.error(e); small.textContent = 'ফাইল তৈরি করা যায়নি'; return; }
+  } catch (e) { console.error(e); small.textContent = 'Could not prepare the files'; return; }
   if (list !== sharing || jpg !== asJpg) return;                // এর মধ্যে অন্য কিছু বাছা হয়েছে
   ready = files;
   const bytes = files.reduce((t, f) => t + f.size, 0), fits = files.length <= MAX_FILES && bytes <= MAX_BYTES;
   const native = fits && !!navigator.canShare?.({ files });
-  small.textContent = `${bn(files.length)}টি ফাইল · ${mb(bytes)}`;
+  small.textContent = `${count(files.length, 'file')} · ${mb(bytes)}`;
   $$('#share [data-to]').forEach(b => { b.disabled = isPhone && !native && b.dataset.to !== 'save'; });
   $('#share [data-to=more]').hidden = !native;
-  if (!isPhone) hint.textContent = 'WhatsApp Web বা Gmail খুলবে, আর ফাইলটি download হবে। Download হওয়া ফাইল সেখানে টেনে ছেড়ে দিন।';
-  else if (native) hint.textContent = 'এরপর ফোনের share তালিকা খুলবে, সেখানে WhatsApp, Gmail বা অন্য app বেছে নিন।';
-  else if (fits) hint.textContent = 'এই browser ফাইল share করতে পারে না। Chrome এ খুলুন, অথবা Download করে পাঠান।';
-  else hint.textContent = `একবারে ${bn(MAX_FILES)}টি ফাইল বা ${bn(MAX_BYTES / 1048576)} MB এর বেশি share করা যায় না। ${jpg ? 'PDF বেছে নিন' : 'কম scan বাছুন'}, অথবা Download করুন।`;
+  if (!isPhone) hint.textContent = 'WhatsApp Web or Gmail will open and the file will download. Drag the downloaded file into it.';
+  else if (native) hint.textContent = 'Your phone’s share menu opens next. Choose WhatsApp, Gmail or another app there.';
+  else if (fits) hint.textContent = 'This browser cannot share files. Open the app in Chrome, or download the file and send it.';
+  else hint.textContent = `You can share up to ${MAX_FILES} files or ${MAX_BYTES / 1048576} MB at once. ${jpg ? 'Choose PDF' : 'Select fewer scans'}, or download them.`;
 }
 $('#share-doc').onclick = () => doc && openShare([doc]);
 $('#share-many').onclick = () => openShare(chosen);
@@ -418,13 +418,13 @@ async function shareTo(to) {
     catch (e) {
       if (e.name === 'AbortError') return;                      // user নিজে বাতিল করেছেন
       console.error(e);
-      say('Share করা যায়নি। Download করে WhatsApp বা email এ যোগ করুন।');
+      say('Sharing failed. Download the file and attach it in WhatsApp or email.');
     }
     return;
   }
   save(ready);
   Object.assign(document.createElement('a'), { href: SITES[to](), target: '_blank', rel: 'noopener' }).click();
-  say(`ফাইল download হয়েছে। ${to === 'email' ? 'Gmail' : 'WhatsApp Web'} এ সেটি টেনে ছেড়ে দিন।`);
+  say(`File downloaded. Drag it into ${to === 'email' ? 'Gmail' : 'WhatsApp Web'}.`);
 }
 
 // PDF থেকে ছবি: যেমন আছে তেমন, জমা থাকে না
@@ -432,12 +432,12 @@ const pdfToJpg = file => job(async () => {
   const blobs = [];
   try {
     for await (const { canvas, i, n } of pdfPages(file)) {
-      say(`ছবি তৈরি হচ্ছে: ${bn(i)} / ${bn(n)}`);
+      say(`Creating image ${i} of ${n}`);
       blobs.push(await toJpeg(canvas, 0.92));
     }
   } catch (e) { return cannotOpen(file, e); }
   await save(jpgFiles(blobs, file.name.replace(/\.pdf$/i, '')));
-  troubles.push(`${bn(blobs.length)}টি ছবি download হয়েছে।`);
+  troubles.push(`${count(blobs.length, 'image')} downloaded.`);
 });
 
 // ---------- তালিকা: Recents ও Files ----------
@@ -448,10 +448,10 @@ function renderLists() {
   if (byName) found.sort((a, b) => a.name.localeCompare(b.name, 'bn', { numeric: true }));
   fill($('#recent'), docs.slice(0, 6));
   fill($('#all'), found);
-  $('#none').textContent = word ? 'এই নামে কোনো scan নেই' : 'এখনো কোনো scan নেই';
-  $('#total').textContent = `(${bn(found.length)})`;
-  $('#n-docs').textContent = bn(docs.length);
-  $('#n-pages').textContent = bn(docs.reduce((t, d) => t + d.pages.length, 0));
+  $('#none').textContent = word ? 'No scans match this name' : 'No scans yet';
+  $('#total').textContent = `(${found.length})`;
+  $('#n-docs').textContent = docs.length;
+  $('#n-pages').textContent = docs.reduce((t, d) => t + d.pages.length, 0);
   $('#n-size').textContent = mb(docs.reduce((t, d) => t + d.bytes, 0));
   $('#wipe').disabled = !docs.length;
   paintChosen();
@@ -465,9 +465,9 @@ function fill(ul, list) {
     li.querySelector('a').href = '#doc/' + d.id;
     li.querySelector('b').textContent = d.name;
     li.querySelector('time').textContent = date.format(d.time);
-    li.querySelector('.n').textContent = bn(d.pages.length);
+    li.querySelector('.n').textContent = d.pages.length;
     if (d.thumb) showImage(li.querySelector('img'), d.thumb);
-    li.querySelector('.tick').setAttribute('aria-label', d.name + ' বাছুন');
+    li.querySelector('.tick').setAttribute('aria-label', 'Select ' + d.name);
     li.querySelector('.tick').onclick = () => choose(chosen.includes(d) ? chosen.filter(x => x !== d) : [...chosen, d]);
     return li;
   }));
@@ -479,21 +479,21 @@ function paintChosen() {
   $$('.docs li').forEach(li => {
     const i = chosen.findIndex(d => d.id === li.dataset.id), tick = li.querySelector('.tick');
     tick.setAttribute('aria-checked', i >= 0);
-    tick.textContent = i >= 0 ? bn(i + 1) : '';
+    tick.textContent = i >= 0 ? i + 1 : '';
   });
   $('#chosen').hidden = !chosen.length;
-  $('#chosen b').textContent = bn(chosen.length) + 'টি বাছাই';
+  $('#chosen b').textContent = chosen.length + ' selected';
   $('#merge').disabled = chosen.length < 2;
 }
 $('#unpick').onclick = () => choose([]);
-$('#del-many').onclick = () => dropDocs(chosen, `${bn(chosen.length)}টি scan মুছবেন? মুছলে আর ফেরত আনা যাবে না।`);
-$('#wipe').onclick = () => dropDocs(docs, `জমা থাকা ${bn(docs.length)}টি scan ই মুছবেন? মুছলে আর ফেরত আনা যাবে না।`);
+$('#del-many').onclick = () => dropDocs(chosen, `Delete ${count(chosen.length, 'scan')}? This cannot be undone.`);
+$('#wipe').onclick = () => dropDocs(docs, `Delete all ${count(docs.length, 'saved scan')}? This cannot be undone.`);
 
 $('#merge').onclick = () => {
   if (running) return;
   const from = chosen, d = startDoc(from[0].name + ' (Merge)');
   job(async () => {
-    say('PDF জোড়া হচ্ছে…');
+    say('Merging PDF…');
     const all = (await Promise.all(from.map(Store.pages))).flat().filter(Boolean).map(p => ({ ...p, id: newId() }));
     Object.assign(d, { pages: all.map(p => p.id), bytes: all.reduce((t, p) => t + p.bytes, 0) });
     await touch(d, all[0], () => Store.save(d, ...all));
@@ -503,12 +503,12 @@ $('#merge').onclick = () => {
 
 $('#find').oninput = renderLists;
 $('#sort').onclick = () => { byName = !byName; paintSort(); renderLists(); };
-const paintSort = () => $('#sort').setAttribute('aria-label', $('#sort').title = byName ? 'এখন নাম অনুযায়ী সাজানো' : 'এখন নতুন আগে সাজানো');
+const paintSort = () => $('#sort').setAttribute('aria-label', $('#sort').title = byName ? 'Sorted by name' : 'Sorted by newest first');
 $('#layout').onclick = () => { $('#all').classList.toggle('grid'); paintLayout(); };
 const paintLayout = () => {
   const grid = $('#all').classList.contains('grid');
   $('#layout use').setAttribute('href', grid ? '#i-list' : '#i-grid');
-  $('#layout').setAttribute('aria-label', $('#layout').title = grid ? 'তালিকা আকারে দেখুন' : 'ছবি আকারে দেখুন');
+  $('#layout').setAttribute('aria-label', $('#layout').title = grid ? 'List view' : 'Grid view');
 };
 paintSort();
 paintLayout();
@@ -525,7 +525,7 @@ function openView(page) {
 $('#flip').onclick = () => {
   before = !before;
   showImage($('#view img'), before ? shown.parts[0].src : shown.out);
-  $('#flip').textContent = before ? 'ঠিক করা ছবি দেখুন' : 'আগের ছবি দেখুন';
+  $('#flip').textContent = before ? 'Show result' : 'Show original';
 };
 
 // ---------- হাতে কোনা ঠিক করা ----------
@@ -560,7 +560,7 @@ $('#apply').onclick = () => {
 };
 $$('dialog .close').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
 
-// ---------- পেজ বদল (#home, #files, #tools, #me, #doc/<id>, #camera/<scan|id>/<doc id>) ----------
+// ---------- পেজ বদল (#home, #files, #tools, #me, #doc/<id>, #camera/<scan|id|code>/<doc id>) ----------
 let at = 'home';
 function route() {
   const [name, a, b] = location.hash.slice(1).split('/');
@@ -580,7 +580,7 @@ function route() {
   if (last === 'camera') Camera.close();
   if (at !== 'doc') doc = null;
   if (at === 'doc') showDoc(d);
-  if (at === 'camera') Camera.open(a === 'id' ? 'id' : 'scan', d);
+  if (at === 'camera') Camera.open(['id', 'code'].includes(a) ? a : 'scan', d);
   if (at === 'files') {
     $('#merge-tip').hidden = a !== 'merge';
     if (a === 'find') $('#find').focus();
@@ -594,7 +594,7 @@ document.body.classList.toggle('phone', isPhone);
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-pick]');
   if (b) $('#in-' + b.dataset.pick).click();
-  const shot = isPhone && e.target.closest('a[href^="#camera/"]');
+  const shot = isPhone && e.target.closest('a[href^="#camera/"]:not([href="#camera/code"])');
   if (!shot) return;
   if (!shot.hash.startsWith('#camera/id')) e.preventDefault();   // ID Card এ দুই পাশ তুলতে হয়, তাই camera পেজেও যাওয়া লাগে
   $('#in-capture').click();
@@ -614,13 +614,14 @@ addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classLi
 addEventListener('drop', e => {
   e.preventDefault();
   document.body.classList.remove('over');
-  addFiles([...e.dataTransfer.files], doc);
+  const files = [...e.dataTransfer.files];
+  if (location.hash === '#camera/code') Camera.take(files); else addFiles(files, doc);
 });
 $('#status button').onclick = () => say('');
 
 addEventListener('DOMContentLoaded', async () => {
   try { docs = (await Store.docs()).sort((a, b) => b.time - a.time); }
-  catch (e) { console.error(e); say('এই browser এ scan জমা রাখা যাচ্ছে না, তাই কাজ শেষে PDF download করে নিন।'); }
+  catch (e) { console.error(e); say('This browser cannot save scans, so download the PDF when you finish.'); }
   renderLists();
   route();
   addEventListener('hashchange', route);
