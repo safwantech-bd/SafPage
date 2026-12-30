@@ -1,4 +1,4 @@
-// App এর ভেতরের live camera: কাগজের কিনারা দেখায়, স্থির হলে নিজে থেকে ছবি তোলে, তারপর addFiles() বা addCard() এ দেয়।
+// ফোনে: ফোনের নিজের camera দিয়ে তোলার পেজ (ID Card এর দুই পাশ)। Computer এ: live camera, কাগজের কিনারা দেখায়, স্থির হলে নিজে থেকে ছবি তোলে, তারপর addFiles() বা addCard() এ দেয়।
 const Camera = (() => {
   const video = $('#finder video'), edge = $('#finder polygon'), shutter = $('#shutter'), tip = $('#tip');
   let stream = null, turn = 0;                 // turn: কতবার খোলা/বন্ধ হয়েছে; দেরিতে আসা camera চেনার জন্য
@@ -20,6 +20,7 @@ const Camera = (() => {
     shutter.disabled = true;
     lose();
     done = null;
+    if (isPhone) return off();
     try {
       const s = await start(4000, 3000).catch(e => { if (e.name === 'NotAllowedError') throw e; console.warn(e); return start(1920, 1440); });   // কিছু ফোন বড় মাপে চালু হয় না
       if (mine !== turn) return stop(s);
@@ -46,7 +47,8 @@ const Camera = (() => {
   });
 
   function off(e) {
-    $('#cam-off p').textContent = e.name === 'NotAllowedError'
+    $('#cam-off p').textContent = !e ? 'ফোনের camera দিয়ে ছবি তুলুন। তারপর নিজে থেকেই crop ও সোজা হবে।'
+      : e.name === 'NotAllowedError'
       ? 'Camera ব্যবহারের অনুমতি নেই। Browser এর site settings থেকে অনুমতি দিন, অথবা নিচের বাটন ব্যবহার করুন।'
       : 'এখানে camera চালু করা যাচ্ছে না। নিচের বাটন দিয়ে ছবি দিন।';
     $('#cam-off').hidden = false;

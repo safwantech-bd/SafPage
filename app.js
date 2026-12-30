@@ -520,9 +520,16 @@ function route() {
 }
 
 // ---------- input ----------
+// ফোনে app এর live camera নয়, ফোনের নিজের camera খোলে: focus ও ছবির মান ভালো, আর তারপর upload করা ছবির মতোই auto crop ও Magic Pro হয়
+const isPhone = !matchMedia('(hover: hover) and (pointer: fine)').matches;
+document.body.classList.toggle('phone', isPhone);
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-pick]');
   if (b) $('#in-' + b.dataset.pick).click();
+  const shot = isPhone && e.target.closest('a[href^="#camera/"]');
+  if (!shot) return;
+  if (!shot.hash.startsWith('#camera/id')) e.preventDefault();   // ID Card এ দুই পাশ তুলতে হয়, তাই camera পেজেও যাওয়া লাগে
+  $('#in-capture').click();
 });
 for (const kind of ['files', 'images', 'capture', 'pdf']) {
   $('#in-' + kind).onchange = e => {
@@ -531,7 +538,7 @@ for (const kind of ['files', 'images', 'capture', 'pdf']) {
     if (!files.length) return;
     if (kind === 'pdf') pdfToJpg(files[0]);
     else if (at === 'camera') Camera.take(files);
-    else addFiles(files, doc);
+    else addFiles(files, doc, kind === 'capture' ? 'Scan ' + stamp() : '');
   };
 }
 addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over'); });

@@ -241,6 +241,7 @@ main > section { animation: enter .25s ease-out; }
 #cam-off p { margin: 8px 0 20px; }
 #cam-off .btn { margin: 4px; }
 #cam-off .btn:not(.main) { color: var(--ink); }
+.phone :is(#auto, .modes, #shutter, .shoot [data-pick]) { display: none; }   /* এগুলো শুধু live camera র জন্য */
 .switch { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; padding: 4px; border-radius: 26px; background: #000000a6; }
 .switch button { min-width: 92px; min-height: 40px; border-radius: 22px; font-size: 15px; }
 .switch button[aria-pressed=true] { background: #ffffff47; font-weight: 600; }
