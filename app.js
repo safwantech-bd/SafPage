@@ -627,4 +627,16 @@ addEventListener('DOMContentLoaded', async () => {
   addEventListener('hashchange', route);
 });
 
+// ---------- ফোনে app হিসেবে install ----------
+// Chrome এর install বার্তা website থেকে খোলা যায়, তবে Chrome তৈরি হলে তবেই (প্রথমবার প্রায় ৩০ সেকেন্ড পরে)।
+// তার আগে, আর iPhone ও অন্য browser এ, হাতে করার নিয়ম দেখানো হয়।
+let installer = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; });
+addEventListener('appinstalled', () => { $('#install').hidden = true; });
+$('#install').onclick = () => {
+  if (installer) { installer.prompt(); installer = null; }      // একটি বার্তা একবারই খোলা যায়
+  else if (/iPhone|iPad|Macintosh/.test(navigator.userAgent)) say('Tap Share in the browser (in Safari it may be under •••), then “Add to Home Screen”.');
+  else say('Open the browser menu (⋮) and tap “Add to Home screen”, then “Install”. Already installed? Open it from your Home screen.');
+};
+
 if (location.protocol.startsWith('http')) navigator.serviceWorker?.register('sw.js');

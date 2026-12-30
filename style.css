@@ -340,6 +340,7 @@ dialog.full .btn:not(.main) { background: #ffffff26; border-color: #ffffff33; co
   .docs:not(.grid) li:hover b { color: var(--go); }
 }
 @media (pointer: coarse) { .desk { display: none !important; } }
+@media (display-mode: standalone) { #install { display: none; } }          /* install করা app এর ভেতরে লাগে না */
 
 @media (max-width: 599px) {
   .drop { flex-wrap: wrap; padding: 14px; }
@@ -353,7 +354,7 @@ dialog.full .btn:not(.main) { background: #ffffff26; border-color: #ffffff33; co
 
 @media (min-width: 600px) {
   main { padding-left: 20px; padding-right: 20px; }
-  .tiles { grid-template-columns: repeat(7, 1fr); }
+  .tiles { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
   .jobs { grid-template-columns: 1fr 1fr; }
   .cards > * { flex-direction: row; gap: 10px; padding: 12px; font-size: 15px; }
   .sheet { padding: 6px 18px; }
