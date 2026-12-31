@@ -80,7 +80,7 @@ const Camera = (() => {
     $$('.modes button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.kind === kind); });
     $$('#many button').forEach((b, i) => { b.setAttribute('aria-pressed', !!i === many); });
     $('.modes').hidden = !!target || shots.length > 0;
-    $('#many').hidden = kind !== 'scan' || shots.length > 0;
+    $('#many').hidden = kind !== 'scan' || shots.length > 0 || !!retake;
     $('#auto').setAttribute('aria-pressed', auto);
     $('#done').hidden = !shots.length;
     if (!shots.length) return;
@@ -214,7 +214,7 @@ const Camera = (() => {
       return;
     }
     shots.push(...files);
-    if (kind === 'id' ? shots.length >= 2 : !many || !stream) finish();
+    if (kind === 'id' ? shots.length >= 2 : !many || !stream || retake) finish();
     else paint();
   }
 

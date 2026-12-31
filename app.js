@@ -69,9 +69,12 @@ function job(work) {
 // target দিলে সেই scan এ page যোগ হয়, না দিলে নতুন scan
 function addFiles(files, target, name) {
   if (!files.length) return;
+  if (retake) return swap(files[0]);
+  let first;
   const d = target || startDoc(name || files[0].name.replace(/\.[^.]+$/, '') + ' (Scan)');
   open(d);
   return job(async () => {
+    first = d.pages.length;
     making(d);
     say('Opening files…');
     for (const f of files) {
@@ -90,10 +93,15 @@ function addFiles(files, target, name) {
     }
     making(null);
     dropEmpty(d);
-  });
+  }).then(() => editNew(d, d.pages[first]));
+}
+// Scan শেষ হলে নতুন page টি edit screen এ খোলে; user এর মধ্যে অন্য কিছু খুললে নয়
+function editNew(d, id) {
+  const page = doc === d && pages.find(p => p.id === id);
+  if (page && !running && !$('dialog[open]')) Edit.open(page);
 }
 const BLURRY = 'The photo is blurry, so the text will not be clear. Hold the phone still and take it again once the text looks sharp.';
-const NO_EDGE = 'The paper edges were not found, so the full image was kept. Tap “Crop” below the page to adjust it by hand.';
+const NO_EDGE = 'The paper edges were not found, so the full image was kept. Tap “Crop” to adjust it by hand.';
 function cannotOpen(f, e) {
   console.error(e);
   troubles.push(`Could not open ${f.name}${e.name === 'PasswordException' ? ' (password-protected PDF)' : ''}.`);
@@ -140,18 +148,18 @@ function addCard(shots) {
     }
     making(null);
     dropEmpty(d);
-  });
+  }).then(() => editNew(d, d.pages[0]));
 }
 
 // ---------- একটি page এর ছবি তৈরি। ফল: কাগজের কিনারা পাওয়া গেছে কি না ----------
 async function fix(page, canvas) {
   await cvReady;
   await new Promise(r => setTimeout(r, 30));                    // আগে স্ক্রিনে অগ্রগতি দেখানোর সুযোগ
-  const make = page.card ? Scan.crop : Scan.process, done = [];
+  const make = page.card ? Scan.crop : Scan.process, done = [];   // page.look: Filter
   let all = true;
   for (const part of page.parts) {
     const from = canvas || await imageToCanvas(part.src);
-    const { image, quad, found, blurry } = make(from.getContext('2d').getImageData(0, 0, from.width, from.height), asQuad(part.quad), part.rot);
+    const { image, quad, found, blurry } = make(from.getContext('2d').getImageData(0, 0, from.width, from.height), asQuad(part.quad), part.rot, lookOf(page));
     const [c, x] = canvasOf(image.width, image.height);
     x.putImageData(image, 0, 0);
     part.quad = quad;
@@ -160,8 +168,20 @@ async function fix(page, canvas) {
     done.push(c);
   }
   const c = page.card ? layCards(done, page.parts) : done[0];
-  Object.assign(page, { out: await toJpeg(c, 0.85), w: c.width, h: c.height });
+  Object.assign(page, { w: c.width, h: c.height });
+  await seal(page, c);
   return all;
+}
+const lookOf = page => page.look || (page.card ? 'basic' : 'pro');
+
+// পরিষ্কার page (c, না দিলে আগেরটা) এর ওপর marks (edit.js) বসিয়ে শেষ ছবি out। Marks থাকলে পরিষ্কারটাও base এ থাকে, যাতে পরে সরানো যায়
+async function seal(page, c) {
+  const clean = c ? await toJpeg(c, 0.85) : page.base || page.out, marks = page.marks || [];
+  if (marks.length) {
+    c ||= await imageToCanvas(clean);
+    Edit.draw(c, marks);
+  }
+  Object.assign(page, { base: marks.length ? clean : null, out: marks.length ? await toJpeg(c, 0.85) : clean });
 }
 // জমা রাখলে Scan.FULL এর কপি হয়ে যায়, কিন্তু scan.js আসলটাই চেনে
 const isFull = quad => quad.join() === Scan.FULL.join();
@@ -214,7 +234,7 @@ function dropEmpty(d) {
 
 // page নতুন হলে যোগ, পুরনো হলে বদল; সাথে সাথে device এ জমা
 async function keep(d, page) {
-  const size = page.parts.reduce((t, p) => t + p.src.size, page.out.size);
+  const size = page.parts.reduce((t, p) => t + p.src.size, page.out.size + (page.base?.size || 0));
   d.bytes += size - (page.bytes || 0);
   page.bytes = size;
   if (!d.pages.includes(page.id)) d.pages.push(page.id);
@@ -287,6 +307,7 @@ function makeCard(page) {
   const li = $('#card').content.firstElementChild.cloneNode(true), tools = li.querySelector('.tools');
   li.id = 'p-' + page.id;
   li.querySelector('.shot').onclick = () => openView(page);
+  li.querySelector('.edit').onclick = () => Edit.open(page);
   const tool = (name, text, act, box) => {
     const b = document.createElement('button');
     b.innerHTML = icon(name) + text;
@@ -307,16 +328,50 @@ function makeCard(page) {
   return li;
 }
 
-function redo(page, part, change) {
+// part এ change ({ quad }, { rot }, নতুন ছবির { src, quad, rot }, বা page নিজে part হলে { look }) বসিয়ে page আবার তৈরি
+async function redo(page, part, change) {
   if (running) return;
-  const li = cardOf(page), d = doc;
-  li.classList.add('wait');
+  const turning = 'rot' in change && !change.src && !page.card;
+  if (!turning && !change.look && !change.src && !await mayLose(page)) return;
+  const wait = [cardOf(page), $('#edit')], d = doc, marks = page.marks || [];
+  if (turning) page.marks = marks.map(m => Edit.turned(m, page.h / page.w));
+  else if (!change.look) page.marks = marks.filter(Edit.stays);
+  wait.forEach(e => e.classList.add('wait'));
   Object.assign(part, change);
-  return job(async () => {
-    await fix(page);
-    await keep(d, page);
-    showImage(li.querySelector('img'), page.out);
-  }).then(() => li.classList.remove('wait'));
+  await job(async () => {
+    if (!await fix(page) && change.src) troubles.push(NO_EDGE);
+    await renew(d, page);
+  });
+  wait.forEach(e => e.classList.remove('wait'));
+  Edit.reload(page);
+}
+async function renew(d, page) {
+  await keep(d, page);
+  if (cardOf(page)) showImage(cardOf(page).querySelector('img'), page.out);
+}
+// কাটা বা ছবি বদলালে লেখার জায়গা সরে যায়, তাই তার ওপর বসানো জিনিস আর মেলে না
+const mayLose = async page => !(page.marks || []).some(m => !Edit.stays(m)) ||
+  ask('This removes the text, signatures, drawings and erased parts you added to this page. Continue?', 'Continue');
+
+// Retake: একই page এ নতুন ছবি; Filter, শিরোনাম ও watermark আগেরটাই থাকে
+let retake = null;                         // { d, id: page, i: কার্ডের কোন পাশ }
+async function shootAgain(page, i) {
+  if (!await mayLose(page)) return;
+  retake = { d: doc, id: page.id, i };
+  if (isPhone) $('#in-capture').click(); else location.hash = '#camera/scan/' + doc.id;
+}
+async function swap(file) {
+  const { d, id, i } = retake, hash = '#doc/' + d.id;
+  retake = null;
+  open(d);
+  while (doc !== d && location.hash === hash) await new Promise(r => setTimeout(r, 50));   // computer এ camera পেজ থেকে ফেরা
+  const page = doc === d && pages.find(p => p.id === id);
+  if (!page) return;
+  let src;
+  try { src = await toJpeg(await imageToCanvas(file), 0.92); }
+  catch (e) { return job(() => cannotOpen(file, e)); }
+  await redo(page, page.parts[i], { src, quad: file.quad || null, rot: 0 });
+  Edit.open(page);
 }
 
 async function dropPage(page) {
@@ -341,21 +396,24 @@ async function dropDocs(list, question) {
   if (at === 'doc') location.replace('#files');
 }
 
-function ask(question) {
+function ask(question, yes = 'Yes, delete') {
   const box = $('#ask');
+  box.querySelector('.main').textContent = yes;
   box.querySelector('p').textContent = question;
   box.returnValue = '';
   box.showModal();
   return new Promise(done => { box.onclose = () => done(box.returnValue === 'yes'); });
 }
 
-$('#name').onchange = e => {
-  const name = e.target.value.trim(), d = doc;
-  if (!d || !name) { e.target.value = d ? d.name : ''; return; }
-  d.name = name;
-  job(() => touch(d, null, () => Store.save(d)));
-};
-$('#name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+for (const box of [$('#name'), $('#edit-name')]) {
+  box.onchange = () => {
+    const name = box.value.trim(), d = doc;
+    if (!d || !name) { box.value = d ? d.name : ''; return; }
+    d.name = $('#name').value = $('#edit-name').value = name;
+    job(() => touch(d, null, () => Store.save(d)));
+  };
+  box.onkeydown = e => { if (e.key === 'Enter') box.blur(); };
+}
 $('#del-doc').onclick = () => doc && dropDocs([doc], `Delete “${doc.name}”? This cannot be undone.`);
 
 // ---------- download ও share এর ফাইল ----------
@@ -554,13 +612,44 @@ function openCrop(page, part) {
   shownPart = part;
   corners = part.quad.map(p => [...p]);
   showImage($('#crop img'), part.src);
-  drawCorners();
   $('#crop').showModal();
+  $('#crop img').decode().then(drawCorners, () => {});       // line এর কাত মাপতে ছবির মাপ লাগে
 }
+addEventListener('resize', () => $('#crop').open && drawCorners());
 function drawCorners() {
   corners.forEach(([x, y], i) => { dots[i].style.left = x * 100 + '%'; dots[i].style.top = y * 100 + '%'; });
   $('#crop polygon').setAttribute('points', corners.map(p => p.join()).join(' '));
+  const b = $('#crop img').getBoundingClientRect();
+  corners.forEach(([x, y], i) => {
+    const [u, v] = corners[(i + 1) % 4], tilt = Math.atan2((v - y) * b.height, (u - x) * b.width);
+    for (const [k, n] of Object.entries({ x1: x, y1: y, x2: u, y2: v })) edges[i].setAttribute(k, n);
+    Object.assign(grips[i].style, { left: (x + u) * 50 + '%', top: (y + v) * 50 + '%', transform: `rotate(${tilt}rad)` });
+  });
 }
+// পুরো line ধরে টানা: line নিজের সমান্তরালে সরে, আর দুই মাথা পাশের দুই line ধরে পিছলায়, তাই বাকি তিন পাশ নড়ে না
+const edges = $$('#crop line'), grips = $$('#crop b');
+[edges, grips].forEach(list => list.forEach((el, i) => {
+  let from, start;
+  el.onpointerdown = e => { el.setPointerCapture(e.pointerId); e.preventDefault(); from = corners; start = [e.clientX, e.clientY]; };
+  el.onpointermove = e => {
+    if (!el.hasPointerCapture(e.pointerId)) return;
+    const b = $('#crop img').getBoundingClientRect(), [p, q, r, s] = [0, 1, 2, 3].map(n => { const [x, y] = from[(i + n) % 4]; return [x * b.width, y * b.height]; });
+    const long = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = (p[1] - q[1]) / long, ny = (q[0] - p[0]) / long;
+    // মাথা a, পাশের line এর অন্য মাথা c: line টি d সরলে a কোথায় যায়; উল্টে গেলে বা ছবির বাইরে গেলে null
+    const slip = (a, c, d) => {
+      const t = d / ((c[0] - a[0]) * nx + (c[1] - a[1]) * ny), x = (a[0] + (c[0] - a[0]) * t) / b.width, y = (a[1] + (c[1] - a[1]) * t) / b.height;
+      return t < 0.95 && Math.min(x, y) >= Math.min(0, a[0] / b.width, a[1] / b.height) && Math.max(x, y) <= Math.max(1, a[0] / b.width, a[1] / b.height) ? [x, y] : null;
+    };
+    const want = (e.clientX - start[0]) * nx + (e.clientY - start[1]) * ny;
+    let ok = 0, no = 1, to = [from[i], from[(i + 1) % 4]];
+    for (let n = 0, k = 1; n < 12; n++, k = (ok + no) / 2) {        // সীমার বাইরে টানলে যতটা যাওয়া যায় ততটাই
+      const two = [slip(p, s, want * k), slip(q, r, want * k)];
+      if (two.every(Boolean)) { ok = k; to = two; if (k === 1) break; } else no = k;
+    }
+    corners = from.map((c, n) => (n === i ? to[0] : n === (i + 1) % 4 ? to[1] : c));
+    drawCorners();
+  };
+}));
 dots.forEach((dot, i) => {
   dot.onpointerdown = e => { dot.setPointerCapture(e.pointerId); e.preventDefault(); };
   dot.onpointermove = e => {
@@ -595,7 +684,8 @@ function route() {
   $('meta[name=theme-color]').content = at === 'camera' ? '#000000' : '#e9ebee';
   scrollTo(0, 0);
   choose([]);
-  if (last === 'camera') Camera.close();
+  if (last === 'camera') { Camera.close(); retake = null; }
+  Edit.close();
   if (at !== 'doc') doc = null;
   if (at === 'doc') showDoc(d);
   if (at === 'camera') Camera.open(['id', 'code'].includes(a) ? a : 'scan', d);
@@ -611,6 +701,7 @@ const isPhone = !matchMedia('(hover: hover) and (pointer: fine)').matches;
 document.body.classList.toggle('phone', isPhone);
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-pick]');
+  if (at !== 'camera' && e.target.closest('[data-pick], a[href^="#camera/"]')) retake = null;       // আগের Retake এ ছবি না তুলে ফিরে এলে
   if (b) $('#in-' + b.dataset.pick).click();
   const shot = isPhone && e.target.closest('a[href^="#camera/"]:not([href="#camera/code"])');
   if (!shot) return;

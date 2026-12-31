@@ -260,10 +260,10 @@ main > section > :nth-child(n + 4) { animation-delay: .18s; }
 .meta { min-height: 20px; padding-left: 61px; color: var(--soft); font-size: 13px; }
 
 #pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 8px 0 10px; }
-#pages li { display: flex; flex-direction: column; overflow: hidden; }
+#pages li { position: relative; display: flex; flex-direction: column; overflow: hidden; }
 #pages li.wait .shot img { opacity: .35; }
 /* আলোর রেখা শুধু transform এ নড়ে: scan এর ভারী হিসাব চলার সময়ও তাই আটকায় না */
-:is(.wait, .ghost) .shot::after {
+:is(.wait, .ghost) .shot::after, .wait .paper::after {
   content: ""; position: absolute; inset: 0; border-bottom: 3px solid var(--beam); background: linear-gradient(transparent 55%, #1fe0b340);
   animation: beam 1.5s infinite alternate ease-in-out;
 }
@@ -278,6 +278,11 @@ main > section > :nth-child(n + 4) { animation-delay: .18s; }
 .shot { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; width: 100%; min-height: 0; aspect-ratio: 1 / 1.25; padding: 10px; overflow: hidden; background: var(--fill); cursor: zoom-in; }
 .shot img { max-width: 100%; max-height: 100%; border-radius: 3px; background: #fff; box-shadow: 0 1px 3px #12142b33, 0 6px 16px #12142b24; }
 .shot .no { position: absolute; left: 7px; top: 7px; min-width: 23px; padding: 0 6px; border-radius: 12px; background: #12142bd9; color: #fff; font-size: 13px; font-weight: 700; line-height: 23px; }
+#pages .edit {
+  position: absolute; right: 7px; top: 7px; display: flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 13px 0 10px;
+  border-radius: 18px; background: var(--night); color: #fff; font-size: 13px; font-weight: 650; box-shadow: inset 0 1px 0 #ffffff33, 0 3px 10px #12142b40;
+}
+#pages .edit svg { width: 16px; height: 16px; }
 .tools { display: flex; align-items: center; padding: 2px; }
 .tools > div { flex: 2; }
 .tools > div:has(span) { flex: 4.5; }          /* ID Card: সামনে ও পেছনের আলাদা বাটন */
@@ -312,7 +317,7 @@ main > section > :nth-child(n + 4) { animation-delay: .18s; }
   animation: spin .8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(1turn); } }
-.busy .tools button, .busy .bar .btn, .busy #del-doc, .busy #chosen :is(.btn, #del-many, #share-many), .busy #wipe { opacity: .45; pointer-events: none; }
+.busy .tools button, .busy #pages .edit, .busy :is(.acts, #looks) button, .busy .bar .btn, .busy #del-doc, .busy #chosen :is(.btn, #del-many, #share-many), .busy #wipe { opacity: .45; pointer-events: none; }
 
 .over::after {
   content: "Drop files here"; position: fixed; inset: 12px; z-index: 20; display: grid; place-items: center;
@@ -413,6 +418,76 @@ dialog.full .btn:not(.main) { background: #ffffff26; border-color: #ffffff33; co
   background: radial-gradient(circle, #fff 0 7px, #00805f 8px 12px, transparent 13px); cursor: grab; touch-action: none;
 }
 
+/* পুরো line ধরে টানা: line এর দুই পাশে ২০ px পর্যন্ত ধরা যায়, মাঝের দাগটা চিহ্ন */
+#crop line { stroke: transparent; stroke-width: 40px; vector-effect: non-scaling-stroke; pointer-events: stroke; cursor: move; touch-action: none; }
+#crop .frame b { position: absolute; width: 56px; height: 44px; margin: -22px 0 0 -28px; cursor: move; touch-action: none; }
+#crop .frame b::after { content: ""; position: absolute; inset: 17px 8px; border-radius: 5px; background: #fff; box-shadow: 0 0 0 2.5px var(--go); }
+
+/* ---------- Edit screen ---------- */
+#edit { overflow: hidden; }
+.edit-top { display: flex; align-items: center; gap: 6px; padding: calc(8px + env(safe-area-inset-top)) 10px 8px; }
+.edit-top, .opts, .acts, .tabs { width: 100%; max-width: 640px; margin: 0 auto; color: #fff; }
+#edit .name input { color: #fff; }
+#edit .name svg { color: #9ea3b4; }
+#edit .main { background: var(--green); box-shadow: inset 0 1px 0 #ffffff4d; color: #06110d; }
+#edit .stage { position: relative; padding: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.paper { position: relative; flex: none; transform-origin: 0 0; overflow: visible; background: #fff; }
+.paper canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.wait .paper { overflow: hidden; }
+.wait #base { opacity: .45; }
+.hint { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); width: max-content; max-width: 92%; padding: 7px 14px; border-radius: 18px; background: #12142be6; color: #fff; font-size: 13.5px; text-align: center; pointer-events: none; }
+.hint:empty { display: none; }
+#pick { position: absolute; translate: -50% -50%; outline: calc(1.5px / var(--z, 1)) dashed var(--go); outline-offset: calc(5px / var(--z, 1)); pointer-events: none; }
+#pick button { position: absolute; display: grid; place-items: center; width: 44px; height: 44px; margin: -22px; transform: scale(calc(1 / var(--z, 1))); pointer-events: auto; touch-action: none; color: #fff; }
+#pick button::before { content: ""; position: absolute; inset: 8px; z-index: -1; border-radius: 50%; background: var(--night); box-shadow: 0 0 0 1.5px #fff; }
+#pick button { isolation: isolate; }
+#pick svg { width: 15px; height: 15px; }
+#pick [data-do=drop] { left: calc(-16px / var(--z, 1)); top: calc(-16px / var(--z, 1)); }
+#pick [data-do=words] { right: calc(-16px / var(--z, 1)); top: calc(-16px / var(--z, 1)); }
+#pick [data-do=size] { right: calc(-16px / var(--z, 1)); bottom: calc(-16px / var(--z, 1)); cursor: nwse-resize; }
+.opts { display: flex; align-items: center; justify-content: center; gap: 16px; min-height: 56px; padding: 4px 14px; }
+.flip { display: flex; align-items: center; gap: 4px; }
+.flip b { min-width: 52px; text-align: center; font-weight: 600; }
+#edit .switch { background: #ffffff1f; }
+#edit .switch button { color: #d5d8e2; }
+#edit .switch button[aria-pressed=true] { color: var(--ink); }
+#side { margin-left: 8px; }
+#side button { min-width: 62px; }
+#looks button { min-width: 88px; }
+#inks { display: flex; }
+#inks button { display: grid; place-items: center; width: 44px; height: 44px; }
+#inks button::before { content: ""; width: 26px; height: 26px; border: 2px solid #ffffffb3; border-radius: 50%; background: var(--c); }
+#inks button[aria-pressed=true]::before { outline: 2.5px solid var(--beam); outline-offset: 2px; }
+#thick { flex: 0 1 260px; min-width: 0; height: 44px; margin: 0; accent-color: var(--beam); }
+.acts { display: flex; padding: 0 6px; }
+.acts button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 62px; border-radius: 16px; font-size: 12.5px; line-height: 1.2; --hole: #0c0e1c; }
+.acts button[aria-pressed=true] { background: #1fe0b326; color: var(--beam); font-weight: 650; }
+.tabs { display: flex; padding: 0 6px calc(4px + env(safe-area-inset-bottom)); }
+.tabs button { flex: 1; min-height: 46px; border-top: 3px solid transparent; color: #a9aebf; font-weight: 550; }
+.tabs button[aria-pressed=true] { border-color: var(--beam); color: #fff; font-weight: 700; }
+#edit #status { left: 50%; bottom: 196px; background: #23263ff2; }
+
+dialog.small { width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 18px; border-radius: 26px; background: #fffffff5; color: var(--ink); box-shadow: var(--lift); }
+dialog.small::backdrop { background: #12142b80; }
+.small p, .small small { color: var(--soft); font-size: 13.5px; }
+.small .row { padding: 14px 0 0; }
+.small .btn { flex: 1; }
+.small .btn:not(.main) { background: var(--fill); }
+.small .btn:not(.main):hover { background: #12142b1a; }
+#words textarea { display: block; width: 100%; margin: 10px 0 6px; padding: 10px 14px; border: 1.5px solid var(--line); border-radius: 16px; outline: 0; background: #fff; color: var(--ink); font: inherit; font-size: 16px; resize: none; }
+#words textarea:focus { border-color: var(--green); }
+#where { margin-top: 10px; }
+#where button { flex: 1; }
+#pad canvas { display: block; width: 100%; margin-top: 10px; border: 1.5px dashed #12142b66; border-radius: 16px; background: #fff; touch-action: none; cursor: crosshair; }
+#collage ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; max-height: 44dvh; margin: 10px 0; padding: 2px; overflow: auto; }
+#collage li button { position: relative; display: block; width: 100%; padding: 4px; border-radius: 12px; background: var(--fill); }
+#collage li img { width: 100%; aspect-ratio: 1 / 1.25; border-radius: 9px; object-fit: contain; }
+#collage li b { position: absolute; right: 8px; top: 8px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 2px #82879a; color: #fff; font-size: 13px; line-height: 24px; }
+#collage li [aria-checked=true] { box-shadow: 0 0 0 2px var(--go); }
+#collage li [aria-checked=true] b { background: var(--go); box-shadow: none; }
+#collage .kind { margin: 0; }
+#collage .switch button { min-width: 56px; }
+
 /* ---------- কম্পিউটার ও ফোনের পার্থক্য ---------- */
 @media (hover: hover) and (pointer: fine) {   /* mouse থাকলে গোল camera বাটন লাগে না */
   .touch { display: none !important; }
@@ -421,6 +496,7 @@ dialog.full .btn:not(.main) { background: #ffffff26; border-color: #ffffff33; co
   .btn.main:hover { background: #2a2e4d; }
   .btn.main.bad:hover { background: #a1271d; }
   .bar .btn:not(.main):hover, .ico:hover, .tools button:hover, .to > :hover:enabled { background: var(--fill); }
+  .acts button:not([aria-pressed=true]):hover, .edit-top .ico:hover:enabled, .flip .ico:hover:enabled { background: #ffffff1a; }
   .cam .ico:hover, dialog.full .btn:not(.main):hover, #cam-off .btn:not(.main):hover { background: #ffffff40; }
   .jobs > :hover, .cards > :hover { background: #ffffffd9; }
   .docs li:hover b { color: var(--go); }
