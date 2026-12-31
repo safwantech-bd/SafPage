@@ -576,6 +576,7 @@ $('#apply').onclick = () => {
   redo(shown, shownPart, { quad: corners });
 };
 $$('dialog .close').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
+$('#policy').onclick = e => { if (running) e.preventDefault(); };      // আলাদা page, তাই scan তৈরির মাঝে গেলে কাজটা হারিয়ে যেত
 
 // ---------- পেজ বদল (#home, #files, #tools, #me, #doc/<id>, #camera/<scan|id|code>/<doc id>) ----------
 let at = 'home';
