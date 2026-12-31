@@ -29,6 +29,15 @@ const Scan = (() => {
     return dst;
   }
 
+  // সাদা-কালো ছবিতে w×h চারকোনা দিয়ে MORPH_OPEN (close দিলে MORPH_CLOSE)। ফল হুবহু এক, তবে গড় দিয়ে করা বলে মাপ বড় হলেও সময় বাড়ে না
+  function sweep(src, dst, w, h, close) {
+    for (const over of close ? [0, 254] : [254, 0]) {
+      cv.blur(src, dst, new cv.Size(w, h), new cv.Point(-1, -1), cv.BORDER_REPLICATE);
+      cv.threshold(dst, dst, over, 255, cv.THRESH_BINARY);
+      src = dst;
+    }
+  }
+
   // ---------- ১. Auto crop: কাগজের চার কোনা (0..1 এককে), কাটার কিছু না থাকলে FULL, না পেলে null ----------
   function detectQuad(src) {
     return scope(own => {
@@ -506,7 +515,7 @@ const Scan = (() => {
     const lines = [];
     const collect = (parts, shortest, thick, trust) => {
       const joined = own(new cv.Mat()), L = own(new cv.Mat()), S = own(new cv.Mat());
-      cv.morphologyEx(parts, joined, cv.MORPH_CLOSE, rect(own, 61, 1));           // একই লাইনের শব্দগুলো জোড়া
+      sweep(parts, joined, 61, 1, true);           // একই লাইনের শব্দগুলো জোড়া
       const count = cv.connectedComponentsWithStats(joined, L, S, own(new cv.Mat())), at = L.data32S, on = parts.data, w = parts.cols;
       for (let c = 1; c < count; c++) {
         const [x0, y0, cw, ch] = S.intPtr(c), pts = [];
@@ -523,11 +532,11 @@ const Scan = (() => {
     };
     const rules = own(new cv.Mat()), bars = own(new cv.Mat());
     cv.dilate(ink, rules, rect(own, 1, 3));                                       // কাত রেখাও যেন টানা থাকে
-    cv.morphologyEx(rules, rules, cv.MORPH_OPEN, rect(own, text ? 25 : 33, 1));    // table এর রেখা ও বাংলার মাত্রা
+    sweep(rules, rules, text ? 25 : 33, 1);    // table এর রেখা ও বাংলার মাত্রা
     collect(rules, 50, 10, 1);
     if (text) {
-      cv.morphologyEx(ink, bars, cv.MORPH_CLOSE, rect(own, 9, 1));
-      cv.morphologyEx(bars, bars, cv.MORPH_OPEN, rect(own, 25, 1));
+      sweep(ink, bars, 9, 1, true);
+      sweep(bars, bars, 25, 1);
       collect(bars, 120, 26, 0.2);
     }
     return lines;
@@ -1019,5 +1028,5 @@ const Scan = (() => {
     });
   }
 
-  return { process, detect, blurry, crop, heal, FULL };
+  return { process, detect, blurry, crop, heal, sweep, FULL };
 })();

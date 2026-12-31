@@ -78,7 +78,7 @@ const TextTool = (() => {
     return pic;
   }
 
-  // পাতা আড়াআড়ি বা উল্টো হলে ঘুরিয়ে সোজা করা: ছোট কপি পড়ে দেখা হয় কোন দিকে সবচেয়ে বেশি শব্দ চেনা যায়
+  // পাতা আড়াআড়ি বা উল্টো হলে ঘুরিয়ে সোজা করা: পড়ে দেখা হয় কোন দিকে সবচেয়ে বেশি শব্দ চেনা যায়। আগে শুধু ঘন লেখার এক টুকরা; তাতে বোঝা না গেলে পুরো পাতার ছোট কপি
   async function upright(own, page, read) {
     const small = own(new cv.Mat()), k = Math.min(1, 1600 / Math.max(page.cols, page.rows));
     cv.resize(page, small, new cv.Size(Math.round(page.cols * k), Math.round(page.rows * k)), 0, 0, cv.INTER_AREA);
@@ -88,11 +88,28 @@ const TextTool = (() => {
       const good = words.filter(w => w.confidence > 75);
       return { good: good.reduce((t, w) => t + w.text.length, 0), part: good.length / (words.length || 1) };
     };
-    const now = score((await read('3', [small], true))[0][0]);
+    const turns = [cv.ROTATE_90_CLOCKWISE, cv.ROTATE_180, cv.ROTATE_90_COUNTERCLOCKWISE], bit = dense(own, page);
+    const look = async (mode, mats) => (await read(mode, mats, true)).map(([p]) => score(p));
+    const clear = least => s => s.good >= least && s.part > 0.3;         // ভুল দিকে পাঁচ ভাগের এক ভাগ শব্দও চেনা যায় না
+    if ((await look('6', [bit])).some(clear(20))) return page;
+    const way = (await look('6', turns.map(t => turned(bit, t)))).findIndex(clear(40));
+    if (way >= 0) return turned(page, turns[way]);
+    const [now] = await look('3', [small]);
     if (now.part > 0.6 && now.good > 60) return page;
-    const turns = [cv.ROTATE_90_CLOCKWISE, cv.ROTATE_180, cv.ROTATE_90_COUNTERCLOCKWISE];
-    const tries = (await read('3', turns.map(t => turned(small, t)), true)).map(([p]) => score(p).good), best = Math.max(...tries);
+    const tries = (await look('3', turns.map(t => turned(small, t)))).map(s => s.good), best = Math.max(...tries);
     return best > now.good * 1.5 + 20 ? turned(page, turns[tries.indexOf(best)]) : page;
+  }
+  // পাতার যে টুকরায় (লম্বা দিকের পাঁচ ভাগের এক ভাগ) লেখা সবচেয়ে ঘন। অক্ষরের ধার গোনা হয়, তাই ছবি বা কালো জায়গা ঘন মনে হয় না
+  function dense(own, page) {
+    const { cols: w, rows: h } = page, k = 8, side = Math.min(w, h, Math.round(Math.max(w, h) / 5)), map = own(new cv.Mat()), bit = own(new cv.Mat());
+    cv.threshold(page, map, 150, 255, cv.THRESH_BINARY_INV);
+    cv.morphologyEx(map, map, cv.MORPH_GRADIENT, own(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3))));
+    cv.resize(map, map, new cv.Size(Math.floor(w / k), Math.floor(h / k)), 0, 0, cv.INTER_AREA);
+    map.convertTo(map, cv.CV_32F);
+    cv.blur(map, map, new cv.Size(Math.floor(side / k), Math.floor(side / k)), new cv.Point(0, 0), cv.BORDER_CONSTANT);
+    const { x, y } = cv.minMaxLoc(map).maxLoc;
+    own(page.roi(new cv.Rect(Math.min(x * k, w - side), Math.min(y * k, h - side), side, side))).copyTo(bit);
+    return bit;
   }
 
   // দাগ টানা টেবিল খোঁজা, আর page থেকে তার দাগ মোছা। ফল: [{ x, y, width, height, cells: [Rect] }]
@@ -101,8 +118,8 @@ const TextTool = (() => {
     const box = (a, b) => own(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(a, b)));
     const ink = own(new cv.Mat()), flat = own(new cv.Mat()), tall = own(new cv.Mat()), grid = own(new cv.Mat());
     cv.threshold(page, ink, 170, 255, cv.THRESH_BINARY_INV);
-    cv.morphologyEx(ink, flat, cv.MORPH_OPEN, box(px(45), 1));     // বাংলা শব্দের মাত্রাও লম্বা দাগ, তবে খাড়া দাগের সাথে জোড়া থাকে না বলে নিচে বাদ যায়
-    cv.morphologyEx(ink, tall, cv.MORPH_OPEN, box(1, px(20)));
+    Scan.sweep(ink, flat, px(45), 1);     // বাংলা শব্দের মাত্রাও লম্বা দাগ, তবে খাড়া দাগের সাথে জোড়া থাকে না বলে নিচে বাদ যায়
+    Scan.sweep(ink, tall, 1, px(20));
     cv.bitwise_or(flat, tall, grid);
     cv.dilate(grid, grid, box(px(1.5) | 1, px(1.5) | 1));           // দাগের ছোট ফাঁক জোড়া
     const shapes = own(new cv.MatVector()), tree = own(new cv.Mat()), lines = own(cv.Mat.zeros(h, w, cv.CV_8U)), tables = [];
@@ -158,21 +175,15 @@ const TextTool = (() => {
     await Promise.all([cvReady, window.Tesseract || loadScript(DIR + 'tesseract.min.js')]);
     const team = await Promise.all(Array.from({ length: Math.max(2, Math.min(4, cores - 1, gb / 2)) }, () =>           // একসাথে কয়টি টুকরা পড়বে: কম memory র ফোনে কম
       Tesseract.createWorker('Bengali', 1, { workerPath: DIR + 'worker.min.js', corePath: DIR + 'core.wasm.js', langPath: DIR, workerBlobURL: false, gzip: false, cacheMethod: 'none' })));
-    const crews = await Promise.all(['0', '2'].map(async (way, i) => {               // অর্ধেক Otsu, অর্ধেক Sauvola, তাই দুইভাবে পড়া পাশাপাশি চলে
-      const crew = Tesseract.createScheduler(), own = team.filter((_, n) => n % 2 === i);
-      await Promise.all(own.map(w => w.setParameters({ thresholding_method: way })));
-      own.forEach(w => crew.addWorker(w));
-      return crew;
-    }));
+    const crew = Tesseract.createScheduler();
+    team.forEach(w => crew.addWorker(w));
     const pgm = m => new Blob([`P5\n${m.cols} ${m.rows}\n255\n`, m.data]);       // সবচেয়ে সরল ছবির ধরন: PNG বানানোর সময় বাঁচে
     return {
-      async read(mode, mats, once) {
-        const pics = mats.map(pgm);
-        await Promise.all(team.map(w => w.setParameters({ tessedit_pageseg_mode: mode })));
-        const ask = pic => crew => crew.addJob('recognize', pic, {}, { text: false, blocks: true }).then(r => linesOf(r.data));
-        return Promise.all(pics.map(async pic => { const [one, two = []] = await Promise.all((once ? crews.slice(0, 1) : crews).map(ask(pic))); return [one, two]; }));
+      read(mode, mats, once) {
+        const ask = pic => way => crew.addJob('recognize', pic, { tessedit_pageseg_mode: mode, thresholding_method: way }, { text: false, blocks: true }).then(r => linesOf(r.data));
+        return Promise.all(mats.map(pgm).map(async pic => { const [one, two = []] = await Promise.all((once ? ['0'] : ['0', '2']).map(ask(pic))); return [one, two]; }));      // Otsu, Sauvola
       },
-      stop: () => crews.forEach(c => c.terminate()),
+      stop: () => crew.terminate(),
     };
   }
 
