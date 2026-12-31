@@ -24,6 +24,7 @@
   <symbol id="i-split" viewBox="0 0 24 24"><path d="M6.2 2.5h8.3L20 8v2.2H4V4.7a2.2 2.2 0 0 1 2.2-2.2zM4 13.8h16v5.5a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 19.3z" fill="currentColor"/><path d="M1.5 12h3m2.8 0h3m3.4 0h3m2.8 0h3" class="s"/></symbol>
   <symbol id="i-compress" viewBox="0 0 24 24"><path d="M6.2 2.5h8.3L20 8v11.3a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 19.3V4.7a2.2 2.2 0 0 1 2.2-2.2z" fill="currentColor"/><path d="M12 5.8v4.4m-2-2 2 2 2-2M12 18.2v-4.4m-2 2 2-2 2 2" class="s w"/></symbol>
   <symbol id="i-jpg" viewBox="0 0 24 24"><path d="M6.2 2.5h8.3L20 8v11.3a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 19.3V4.7a2.2 2.2 0 0 1 2.2-2.2z" fill="currentColor"/><circle cx="9" cy="10.5" r="1.4" fill="var(--hole, #fff)"/><path d="m6.5 17.5 3.4-3.9 2.2 2.2 2.3-3 3.1 4.7z" fill="var(--hole, #fff)"/></symbol>
+  <symbol id="i-ocr" viewBox="0 0 24 24"><path d="M6.2 2.5h8.3L20 8v11.3a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 19.3V4.7a2.2 2.2 0 0 1 2.2-2.2z" fill="currentColor"/><path d="M8.3 11.6V9.8h7.4v1.8M12 9.8v7.4m-1.6 0h3.2" class="s w"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><rect x="5.5" y="2" width="13" height="20" rx="3" fill="currentColor"/><path d="M12 7v7m-2.8-2.8L12 14l2.8-2.8M10.5 18.2h3" class="s w"/></symbol>
 
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3l8.5 7.5V19a2 2 0 0 1-2 2h-4v-5.5h-5V21h-4a2 2 0 0 1-2-2z" fill="currentColor"/></symbol>
@@ -179,6 +180,10 @@
       <button data-pick="compress"><i><svg><use href="#i-compress"/></svg></i><span><b>PDF Compress</b>Make a PDF smaller, so it is easy to send.</span></button>
       <button data-pick="pdf"><i><svg><use href="#i-jpg"/></svg></i><span><b>PDF to Images</b>Download every page of a PDF as a separate JPG.</span></button>
     </div>
+    <h2 class="group">OCR</h2>
+    <div class="jobs">
+      <button data-pick="text"><i><svg><use href="#i-ocr"/></svg></i><span><b>Text Extract</b>Turn a photo or PDF into text you can copy. Reads Bangla and English.</span></button>
+    </div>
   </section>
 
   <!-- ========== Me ========== -->
@@ -278,6 +283,7 @@
 <input id="in-pdf" type="file" accept="application/pdf" hidden>
 <input id="in-split" type="file" accept="application/pdf" hidden>
 <input id="in-compress" type="file" accept="application/pdf" hidden>
+<input id="in-text" type="file" accept="application/pdf,image/*" multiple hidden>
 
 <template id="row">
   <li>
@@ -393,6 +399,15 @@
   <div class="row"><button class="btn close">Cancel</button><button class="btn main" id="compress-ok">Compress</button></div>
 </dialog>
 
+<!-- ========== Text Extract (text.js) ========== -->
+<dialog id="text" class="small" aria-labelledby="text-title">
+  <h2 id="text-title">Text Extract</h2>
+  <small></small>
+  <textarea aria-label="Text" spellcheck="false" autofocus></textarea>
+  <p>Check names and numbers against the original. You can correct the text here. It is not saved in the app.</p>
+  <div class="row"><button class="btn close">Close</button><button class="btn" id="text-share"><svg><use href="#i-share"/></svg>Share</button><button class="btn main" id="text-copy">Copy</button></div>
+</dialog>
+
 <dialog id="crop" class="full">
   <div class="stage">
     <div class="frame">
@@ -454,6 +469,7 @@
 <script src="code.js" defer></script>
 <script src="camera.js" defer></script>
 <script src="pdf-tools.js" defer></script>
+<script src="text.js" defer></script>
 <script src="motion.js" defer></script>
 </body>
 </html>

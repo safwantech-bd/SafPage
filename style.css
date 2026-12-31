@@ -474,8 +474,10 @@ dialog.small::backdrop { background: #12142b80; }
 .small .btn { flex: 1; }
 .small .btn:not(.main) { background: var(--fill); }
 .small .btn:not(.main):hover { background: #12142b1a; }
-#words textarea { display: block; width: 100%; margin: 10px 0 6px; padding: 10px 14px; border: 1.5px solid var(--line); border-radius: 16px; outline: 0; background: #fff; color: var(--ink); font: inherit; font-size: 16px; resize: none; }
-#words textarea:focus { border-color: var(--green); }
+:is(#words, #text) textarea { display: block; width: 100%; margin: 10px 0 6px; padding: 10px 14px; border: 1.5px solid var(--line); border-radius: 16px; outline: 0; background: #fff; color: var(--ink); font: inherit; font-size: 16px; resize: none; }
+:is(#words, #text) textarea:focus { border-color: var(--green); }
+#text { width: min(760px, calc(100vw - 24px)); }
+#text textarea { height: 56dvh; line-height: 1.6; tab-size: 4; }
 #where { margin-top: 10px; }
 #where button { flex: 1; }
 #pad canvas { display: block; width: 100%; margin-top: 10px; border: 1.5px dashed #12142b66; border-radius: 16px; background: #fff; touch-action: none; cursor: crosshair; }

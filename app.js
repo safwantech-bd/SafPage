@@ -725,13 +725,14 @@ document.addEventListener('click', e => {
   if (!shot.hash.startsWith('#camera/id')) e.preventDefault();   // ID Card এ দুই পাশ তুলতে হয়, তাই camera পেজেও যাওয়া লাগে
   $('#in-capture').click();
 });
-for (const kind of ['files', 'images', 'capture', 'pdf', 'split', 'compress']) {
+for (const kind of ['files', 'images', 'capture', 'pdf', 'split', 'compress', 'text']) {
   $('#in-' + kind).onchange = e => {
     const files = [...e.target.files];
     e.target.value = '';
     if (!files.length) return;
     if (kind === 'pdf') pdfToJpg(files[0]);
     else if (PdfTools[kind]) PdfTools[kind](files[0]);
+    else if (kind === 'text') TextTool.extract(files);
     else if (at === 'camera') Camera.take(files);
     else addFiles(files, doc, kind === 'capture' ? 'Scan ' + stamp() : '');
   };
