@@ -154,15 +154,21 @@ const PdfTools = (() => {
       for (const [, o] of images) for (const key of ['SMask', 'Mask']) masks.add(o.dict.get(PDFName.of(key)));      // স্বচ্ছতার ছবি, JPEG করা যায় না
       const longPt = Math.max(...pdf.getPages().map(p => Math.max(p.getWidth(), p.getHeight())));
       let i = 0;
-      for (const [ref, image] of images) {
-        say(`Compressing picture ${++i} of ${images.length}`);
-        await pause();
-        if (masks.has(ref)) continue;
-        try {
-          const less = await shrink(image, longPt, dpi, q);
-          if (less) pdf.context.assign(ref, less);
-        } catch (e) { console.error(e); }                        // পড়া না গেলে সেই ছবি যেমন আছে তেমন থাকে
-      }
+      const work = async () => {
+        const { draw, stop } = painter();
+        while (i < images.length) {
+          const [ref, image] = images[i++];
+          say(`Compressing picture ${i} of ${images.length}`);
+          if (masks.has(ref)) continue;
+          try {
+            const less = await shrink(image, longPt, dpi, q, draw);
+            if (less) pdf.context.assign(ref, less);
+          } catch (e) { console.error(e); }                      // পড়া না গেলে সেই ছবি যেমন আছে তেমন থাকে
+        }
+        stop();
+      };
+      const { hardwareConcurrency: cores = 2, deviceMemory: gb = 4 } = navigator;        // একসাথে কয়টি ছবি: কম memory র ফোনে কম
+      await Promise.all(Array.from({ length: Math.max(1, Math.min(8, cores - 1, gb / 2)) }, work));
       const bytes = await pdf.save();
       if (bytes.length > file.size * 0.95) return troubles.push(`This PDF could not be made smaller${level ? ' at this quality' : ''}.`);
       small = toFile(bytes, base(file) + ' (Compressed)');
@@ -170,40 +176,62 @@ const PdfTools = (() => {
     if (small) shareFiles([small], small.name, `${size(file.size)} → ${size(small.size)} · ${Math.round(100 - small.size / file.size * 100)}% smaller`);
   };
 
+  // ছবি আঁকার আলাদা thread। পেজের canvas.toBlob অবসর সময়ের অপেক্ষায় থাকে, animation চললে প্রতি ছবিতে কয়েক সেকেন্ড বসে থাকে; Worker এ সেই অপেক্ষা নেই
+  function painter() {
+    if (!window.OffscreenCanvas) return { draw: redraw, stop() {} };                     // পুরোনো browser: আগের মতো পেজেই
+    const url = URL.createObjectURL(new Blob([`onmessage = e => (${redraw})(e.data).then(b => postMessage(b, [b.buffer]), () => postMessage(null))`]));
+    const worker = new Worker(url);
+    return {
+      draw: task => new Promise((done, fail) => {
+        worker.onmessage = e => (e.data ? done(e.data) : fail(new Error('Picture not readable')));
+        worker.onerror = fail;
+        worker.postMessage(task);
+      }),
+      stop() { worker.terminate(); URL.revokeObjectURL(url); },
+    };
+  }
+  // Worker এর ভেতরেও চলে, তাই বাইরের কিছু ব্যবহার করা যাবে না
+  async function redraw({ src, w, h, q }) {
+    const pic = await createImageBitmap(src, { colorSpaceConversion: 'none' });
+    const c = self.OffscreenCanvas ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(pic, 0, 0, w, h);
+    pic.close();
+    const jpg = await (c.convertToBlob ? c.convertToBlob({ type: 'image/jpeg', quality: q }) : new Promise(done => c.toBlob(done, 'image/jpeg', q)));
+    return new Uint8Array(await jpg.arrayBuffer());
+  }
+
   // একটি ছবি ছোট করে JPEG: ফল নতুন stream, লাভ না হলে বা ধরন না চিনলে null
-  async function shrink(image, longPt, dpi, q) {
+  async function shrink(image, longPt, dpi, q, draw) {
     const { PDFName, PDFArray, PDFNumber, PDFRawStream, decodePDFRawStream } = PDFLib, { dict } = image, name = PDFName.of;
     const get = (key, d = dict) => d.lookup(name(key)), num = (key, d) => get(key, d)?.asNumber?.() ?? 0, list = v => (v instanceof PDFArray ? v.asArray().map((_, i) => v.lookup(i)) : v ? [v] : []);
     const w = num('Width'), h = num('Height'), space = list(get('ColorSpace')), filters = list(get('Filter')).map(String), parms = list(get('DecodeParms'))[0];
     const kind = String(space[0]), colors = kind === '/ICCBased' ? num('N', space[1].dict) : { '/DeviceRGB': 3, '/CalRGB': 3, '/DeviceGray': 1, '/CalGray': 1 }[kind];
     if (image.contents.length < 10000 || num('BitsPerComponent') !== 8 || ![1, 3].includes(colors) || get('Decode') || get('Mask') instanceof PDFArray || get('SMask')?.dict.has(name('Matte'))) return null;
 
-    let bytes = image.contents, pic;
+    let bytes = image.contents, src;
     if (filters[0] === '/FlateDecode') { bytes = decodePDFRawStream(PDFRawStream.of(dict.context.obj({ Filter: 'FlateDecode' }), bytes)).decode(); filters.shift(); }
     if (filters.length === 1 && filters[0] === '/DCTDecode') {
       const jpg = plainJpeg(bytes);
       if (jpg.colors !== colors) return null;
-      pic = await createImageBitmap(jpg.blob, { colorSpaceConversion: 'none' });
+      src = jpg.blob;
     } else if (!filters.length) {
       const how = parms ? num('Predictor', parms) : 0;
       if (how === 2) return null;
       if (how >= 10) bytes = unfilter(bytes, w * colors, h, colors);
       if (bytes.length < w * h * colors) return null;
-      const data = new ImageData(w, h);
-      for (let i = 0, d = data.data; i < w * h; i++) { for (let c = 0; c < 3; c++) d[4 * i + c] = bytes[i * colors + (colors === 3 ? c : 0)]; d[4 * i + 3] = 255; }
-      pic = await createImageBitmap(data, { colorSpaceConversion: 'none' });
+      src = new ImageData(w, h);
+      for (let i = 0, d = src.data; i < w * h; i++) { for (let c = 0; c < 3; c++) d[4 * i + c] = bytes[i * colors + (colors === 3 ? c : 0)]; d[4 * i + 3] = 255; }
     } else return null;
 
     const long = Math.max(w, h), inches = (Math.abs(long - longPt) < longPt * 0.02 ? A4_LONG : longPt) / 72;     // কিছু app ১ px = ১ pt ধরে বিশাল page বানায়, আসলে সেটা A4 এর মতোই
-    const fit = inches * dpi / long, k = fit < 0.9 ? fit : 1, [c, x] = canvasOf(Math.round(w * k), Math.round(h * k));
-    x.imageSmoothingQuality = 'high';
-    x.drawImage(pic, 0, 0, c.width, c.height);
-    pic.close();
-    const jpg = new Uint8Array(await (await toJpeg(c, q)).arrayBuffer());
+    const fit = inches * dpi / long, k = fit < 0.9 ? fit : 1, to = { w: Math.round(w * k), h: Math.round(h * k) };
+    const jpg = await draw({ src, ...to, q });
     if (jpg.length > image.contents.length * 0.9) return null;
     const next = dict.clone();
-    next.set(name('Width'), PDFNumber.of(c.width));
-    next.set(name('Height'), PDFNumber.of(c.height));
+    next.set(name('Width'), PDFNumber.of(to.w));
+    next.set(name('Height'), PDFNumber.of(to.h));
     next.set(name('Filter'), name('DCTDecode'));
     next.delete(name('DecodeParms'));
     if (colors === 1) next.set(name('ColorSpace'), name('DeviceRGB'));             // canvas সব সময় তিন রঙের JPEG দেয়
