@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.safwantech.safwanscan",
+      "sha256_cert_fingerprints": [
+        "21:03:BF:95:BA:39:D4:38:09:72:38:A4:3F:73:12:9B:E7:13:80:F8:8C:32:FA:3F:69:A2:15:45:2B:BD:D9:B8"
+      ]
+    }
+  }
+]
