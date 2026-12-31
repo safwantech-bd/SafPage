@@ -5,10 +5,7 @@ const Code = (() => {
   let lib = null;
 
   // Library ১.৩ MB, তাই প্রথমবার লাগলে তবেই load। .wasm ফাইলটি base64 করে রাখা, যাতে index.html এ double-click করলেও চলে
-  const load = src => new Promise((done, fail) => {
-    document.head.append(Object.assign(document.createElement('script'), { src, onload: done, onerror: () => fail(new Error(src + ' not found')) }));
-  });
-  const ready = () => lib ||= Promise.all([load('lib/zxing.js'), load('lib/zxing.wasm.js')])
+  const ready = () => lib ||= Promise.all(['lib/zxing.js', 'lib/zxing.wasm.js', 'code128.js'].map(loadScript))
     .then(() => ZXingWASM.prepareZXingModule({ overrides: { wasmBinary: Uint8Array.from(atob(ZXING_WASM), c => c.charCodeAt(0)).buffer }, fireImmediately: true }))
     .catch(e => { lib = null; throw e; });                       // পরের বার আবার চেষ্টা
 
@@ -17,6 +14,12 @@ const Code = (() => {
     const found = await ZXingWASM.readBarcodes(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), options);
     return found.filter((c, i) => c.text && found.findIndex(d => d.text === c.text) === i);
   }
+
+  // Library না পারলে: কালি ছড়ানো Code 128 (code128.js)
+  const blotted = canvas => {
+    const text = Code128.find(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height));
+    return text ? [{ text, format: 'Code128' }] : [];
+  };
 
   // live(): camera পেজ এখনো খোলা কি না
   async function watch(video, live) {
@@ -38,19 +41,30 @@ const Code = (() => {
     while (live()) {
       if (!box.open && video.videoWidth) {
         tip.textContent = 'Fit the QR code or barcode inside the box';
-        const w = video.videoWidth, h = video.videoHeight;
-        let found = await decode(part(w, h, WIDE));
-        if (!found.length && Math.max(w, h) > WIDE) {            // ঘন barcode এর সরু দাগ ছোট করলে মিশে যায়, তাই দাগ দেওয়া ঘরটা (style.css এর .guide) আসল মাপে
+        const w = video.videoWidth, h = video.videoHeight, big = Math.max(w, h) > WIDE;
+        const whole = () => part(w, h, WIDE), near = () => part(0.86 * w, Math.min(0.86 * w / 1.586, 0.86 * h), 2600);
+        let found = await decode(whole());
+        if (!found.length && big) {                              // ঘন barcode এর সরু দাগ ছোট করলে মিশে যায়, তাই দাগ দেওয়া ঘরটা (style.css এর .guide) আসল মাপে
           await new Promise(r => setTimeout(r, 30));
           if (!live()) return;
-          found = await decode(part(0.86 * w, Math.min(0.86 * w / 1.586, 0.86 * h), 2600), { tryInvert: false, tryDownscale: false });
+          found = await decode(near(), { tryInvert: false, tryDownscale: false });
+        }
+        if (!found.length) {
+          await new Promise(r => setTimeout(r, 30));
+          if (!live()) return;
+          found = blotted(c);
+          if (found.length && !seen.includes(found[0].text)) {   // এখনই নতুন frame এ মিলিয়ে নেওয়া, নইলে আবার পুরো একবার ঘুরে আসতে কয়েক সেকেন্ড লাগে
+            await new Promise(r => setTimeout(r, 30));
+            if (!live()) return;
+            if (blotted((big ? near : whole)())[0]?.text === found[0].text) last = found[0].text;
+          }
         }
         const fresh = found.filter(f => !seen.includes(f.text)), now = fresh.map(f => f.text).sort().join('\n');
         if (!live()) return;
         empty = found.length ? 0 : empty + 1;
         if (empty > 4) seen = [];
-        if (now && now === last) { seen = found.map(f => f.text); show(fresh); }      // পর পর দুই frame এ একই ফল এলে তবেই, যাতে ভুল পড়া না দেখায়
-        last = now;
+        if (now && now === last) { seen = found.map(f => f.text); show(fresh); }      // দুই frame এ একই ফল এলে তবেই, যাতে ভুল পড়া না দেখায়
+        if (now) last = now;                                     // মাঝে এক দুই frame এ না পড়লেও চলে
       }
       await new Promise(r => setTimeout(r, 100));
     }
@@ -60,7 +74,11 @@ const Code = (() => {
     const found = [];
     let hint = 'Try a sharper picture with the whole code in view.';
     for (const f of files) {
-      try { found.push(...await decode(await imageToCanvas(f))); }
+      try {
+        let c = await imageToCanvas(f), codes = await decode(c);
+        if (!codes.length) { c = await imageToCanvas(f, 4200); codes = blotted(c); }         // ঘন barcode এর জন্য বড় মাপে
+        found.push(...codes);
+      }
       catch (e) { console.error(e); hint = `Could not read ${f.name}.`; }
     }
     if (live()) show(found, hint);

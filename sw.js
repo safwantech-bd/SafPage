@@ -1,7 +1,7 @@
 // Offline এ চলার জন্য: internet থাকলে নতুন ফাইল, না থাকলে আগে রাখা কপি।
 // no-cache: browser এর জমা কপি বদলেছে কি না প্রতিবার server কে জিজ্ঞাসা করে। নইলে upload এর পর ১০ মিনিট নতুন page এর সাথে পুরোনো style.css মিশে যায়
-const CACHE = 's-scanner', FILES = ['./', 'style.css', 'scan.js', 'pdf.js', 'store.js', 'app.js', 'edit.js', 'code.js', 'camera.js', 'motion.js', 'manifest.webmanifest', 'logo.svg', 'logo-focus.png', 'logo-focus-192.png', 'safwan-scan.svg', 'safwan-tech.svg', 'privacy.html',
-  'lib/opencv.js', 'lib/pdf.min.js', 'lib/pdf.worker.min.js', 'lib/zxing.js', 'lib/zxing.wasm.js'];
+const CACHE = 's-scanner', FILES = ['./', 'style.css', 'scan.js', 'pdf.js', 'store.js', 'app.js', 'edit.js', 'code.js', 'code128.js', 'camera.js', 'pdf-tools.js', 'motion.js', 'manifest.webmanifest', 'logo.svg', 'logo-focus.png', 'logo-focus-192.png', 'safwan-scan.svg', 'safwan-tech.svg', 'privacy.html',
+  'lib/opencv.js', 'lib/pdf.min.js', 'lib/pdf.worker.min.js', 'lib/pdf-lib.min.js', 'lib/zxing.js', 'lib/zxing.wasm.js'];
 const KEEP = FILES.map(f => new URL(f, self.registration.scope).href);
 const plain = url => url.replace(/[?#].*$/, '').replace(/\/index\.html$/, '/');       // ?x=1 সহ খুললেও একই ফাইল, তাই একটিই কপি
 

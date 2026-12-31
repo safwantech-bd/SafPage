@@ -5,6 +5,10 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 const A4_LONG = 841.89;                    // pt
 const LOAD_LONG = 3000;                    // PDF page ও বড় ছবি এই মাপে নেওয়া হয় (px)
 
+const loadScript = src => new Promise((done, fail) => {
+  document.head.append(Object.assign(document.createElement('script'), { src, onload: done, onerror: () => fail(new Error(src + ' not found')) }));
+});
+
 // opencv.js বড় (১১ MB), তাই পেজ দেখানোর পরে আলাদা করে load
 const cvReady = new Promise((done, fail) => {
   const s = document.createElement('script');
@@ -451,12 +455,21 @@ let sharing = [], asJpg = false, ready = [];
 function openShare(list) {
   if (running) return;
   sharing = list;
+  $('#share .switch').hidden = false;
   $('#share-name').textContent = list.length > 1 ? `${list[0].name} and ${list.length - 1} more` : list[0].name;
   $('#share').showModal();
   pack(false);
 }
+// তৈরি PDF (pdf-tools.js) সরাসরি share sheet এ; note: মাপের জায়গায় অন্য কিছু দেখাতে
+function shareFiles(files, title, note) {
+  sharing = files;
+  $('#share .switch').hidden = true;
+  $('#share-name').textContent = title;
+  $('#share').showModal();
+  offer(files, 'Select fewer pages', note);
+}
 async function pack(jpg) {
-  const list = sharing, small = $('#share small'), hint = $('#share p'), files = [];
+  const list = sharing, small = $('#share small'), files = [];
   asJpg = jpg;
   $$('#share .switch button').forEach((b, i) => b.setAttribute('aria-pressed', !!i === jpg));
   $$('#share [data-to]').forEach(b => { b.disabled = true; });
@@ -468,16 +481,20 @@ async function pack(jpg) {
     }
   } catch (e) { console.error(e); small.textContent = 'Could not prepare the files'; return; }
   if (list !== sharing || jpg !== asJpg) return;                // এর মধ্যে অন্য কিছু বাছা হয়েছে
+  offer(files, jpg ? 'Choose PDF' : 'Select fewer scans');
+}
+function offer(files, advice, note) {
+  const hint = $('#share p');
   ready = files;
   const bytes = files.reduce((t, f) => t + f.size, 0), fits = files.length <= MAX_FILES && bytes <= MAX_BYTES;
   const native = fits && !!navigator.canShare?.({ files });
-  small.textContent = `${count(files.length, 'file')} · ${mb(bytes)}`;
+  $('#share small').textContent = note || `${count(files.length, 'file')} · ${mb(bytes)}`;
   $$('#share [data-to]').forEach(b => { b.disabled = isPhone && !native && b.dataset.to !== 'save'; });
   $('#share [data-to=more]').hidden = !native;
   if (!isPhone) hint.textContent = 'WhatsApp Web or Gmail will open and the file will download. Drag the downloaded file into it.';
   else if (native) hint.textContent = 'Your phone’s share menu opens next. Choose WhatsApp, Gmail or another app there.';
   else if (fits) hint.textContent = 'This browser cannot share files. Open the app in Chrome, or download the file and send it.';
-  else hint.textContent = `You can share up to ${MAX_FILES} files or ${MAX_BYTES / 1048576} MB at once. ${jpg ? 'Choose PDF' : 'Select fewer scans'}, or download them.`;
+  else hint.textContent = `You can share up to ${MAX_FILES} files or ${MAX_BYTES / 1048576} MB at once. ${advice}, or download them.`;
 }
 $('#share-doc').onclick = () => doc && openShare([doc]);
 $('#share-many').onclick = () => openShare(chosen);
@@ -708,12 +725,13 @@ document.addEventListener('click', e => {
   if (!shot.hash.startsWith('#camera/id')) e.preventDefault();   // ID Card এ দুই পাশ তুলতে হয়, তাই camera পেজেও যাওয়া লাগে
   $('#in-capture').click();
 });
-for (const kind of ['files', 'images', 'capture', 'pdf']) {
+for (const kind of ['files', 'images', 'capture', 'pdf', 'split', 'compress']) {
   $('#in-' + kind).onchange = e => {
     const files = [...e.target.files];
     e.target.value = '';
     if (!files.length) return;
     if (kind === 'pdf') pdfToJpg(files[0]);
+    else if (PdfTools[kind]) PdfTools[kind](files[0]);
     else if (at === 'camera') Camera.take(files);
     else addFiles(files, doc, kind === 'capture' ? 'Scan ' + stamp() : '');
   };
