@@ -15,7 +15,7 @@ const cvReady = new Promise((done, fail) => {
   s.src = 'lib/opencv.js';
   s.onload = () => (cv.Mat ? done() : (cv.onRuntimeInitialized = () => done()));
   s.onerror = () => fail(new Error('lib/opencv.js not found'));
-  setTimeout(() => document.head.append(s), $('#splash') ? 2000 : 0);      // শুরুর logo চলার সময় load হলে সেটা আটকে যায়
+  setTimeout(() => document.head.append(s), $('#splash') ? 2600 : 0);      // শুরুর ঢাকনা ও আলো চলার সময় load হলে সেটা আটকে যায়
 });
 
 let docs = [];                             // জমা থাকা সব scan, নতুনটা আগে (গঠন store.js এ)
@@ -577,7 +577,7 @@ async function useScan(kind, d) {
   else PdfTools[kind](await pdfFile(own, d.name));
 }
 
-// ---------- Home এর গোল বাটন: Tools পেজের যেকোনো ৫টি (Smart Scan মাঝেই থাকে) ----------
+// ---------- Home এর চাবি: Tools পেজের যেকোনো ৫টি (Smart Scan সব সময় থাকে) ----------
 // বাটনগুলো Tools পেজের বাটনেই চাপ দেয়, তাই কাজ এক জায়গায় লেখা। পছন্দ এই browser এ মনে থাকে
 const TOOLS = new Map($$('[data-page=tools] .jobs > :not([href="#camera/scan"])').map(b => [b.dataset.pick || b.hash.split('/')[1], b]));
 const USUAL = ['merge', 'compress', 'text', 'word', 'files'], orbText = b => b.querySelector('svg').outerHTML + `<span>${b.dataset.orb || b.querySelector('b').textContent}</span>`;
@@ -792,7 +792,7 @@ function route() {
     if (l.hash === '#' + (at === 'doc' ? 'files' : at)) l.setAttribute('aria-current', 'page');
     else l.removeAttribute('aria-current');
   });
-  $('meta[name=theme-color]').content = at === 'camera' ? '#000000' : '#e9ebee';
+  $('meta[name=theme-color]').content = at === 'camera' ? '#000000' : '#d8d8d3';
   scrollTo(0, 0);
   choose([]);
   if (last === 'camera') { Camera.close(); retake = null; }
