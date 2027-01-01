@@ -303,7 +303,7 @@ h2.group::after { content: ""; flex: 1; height: 1px; background: #12142b40; box-
 }
 .credit img { height: 42px; max-width: 100%; margin: 0 auto 8px; }
 .credit .line { margin-bottom: 18px; color: var(--ink); font: 600 17px/1.3 var(--label); }
-.credit .maker { height: 20px; margin: 6px auto 10px; }
+.credit .maker { height: 24px; margin: 6px auto 10px; }
 
 /* ---------- একটি scan ---------- */
 [data-page=doc] .top { margin-bottom: 6px; }
@@ -625,7 +625,7 @@ dialog.small::backdrop { background: #0d1012b3; }
   #nav .brand { display: block; height: 132px; flex: none; padding: 26px 24px 0; }          /* উচ্চতা বদলালে #nav::before এর top ও */
   #nav .brand img { height: 37px; }
   #nav .brand small { display: flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--soft); font-size: 12px; }
-  #nav .brand small img { height: 13px; }
+  #nav .brand small img { height: 16px; }
   #nav .note { --hole: #cfcfc9; display: flex; gap: 10px; margin: auto 24px 0; color: var(--soft); font-size: 13px; line-height: 1.45; }
   #nav .note svg { width: 18px; height: 18px; margin-top: 1px; color: var(--go); }
   main { padding: 0 28px 28px; }
