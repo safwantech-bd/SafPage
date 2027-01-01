@@ -487,12 +487,14 @@ function offer(files, advice, note) {
   const hint = $('#share p');
   ready = files;
   const bytes = files.reduce((t, f) => t + f.size, 0), fits = files.length <= MAX_FILES && bytes <= MAX_BYTES;
-  const native = fits && !!navigator.canShare?.({ files });
+  const office = navigator.vendor === 'Google Inc.' && files.some(f => /\.(docx|xlsx)$/.test(f.name));       // Chrome Word ও Excel ফাইল share করতে দেয় না, অথচ canShare হ্যাঁ বলে
+  const native = fits && !office && !!navigator.canShare?.({ files });
   $('#share small').textContent = note || `${count(files.length, 'file')} · ${mb(bytes)}`;
   $$('#share [data-to]').forEach(b => { b.disabled = isPhone && !native && b.dataset.to !== 'save'; });
   $('#share [data-to=more]').hidden = !native;
   if (!isPhone) hint.textContent = 'WhatsApp Web or Gmail will open and the file will download. Drag the downloaded file into it.';
   else if (native) hint.textContent = 'Your phone’s share menu opens next. Choose WhatsApp, Gmail or another app there.';
+  else if (fits && office) hint.textContent = 'This browser cannot send Word or Excel files directly. Tap Download, then send the file from your phone’s Files app.';
   else if (fits) hint.textContent = 'This browser cannot share files. Open the app in Chrome, or download the file and send it.';
   else hint.textContent = `You can share up to ${MAX_FILES} files or ${MAX_BYTES / 1048576} MB at once. ${advice}, or download them.`;
 }
@@ -500,7 +502,7 @@ $('#share-doc').onclick = () => doc && openShare([doc]);
 $('#share-many').onclick = () => openShare(chosen);
 $$('#share .switch button').forEach((b, i) => { b.onclick = () => pack(!!i); });
 $$('#share [data-to]').forEach(b => { b.onclick = () => shareTo(b.dataset.to); });
-$('#share').onclick = e => { if (e.target === e.currentTarget) e.currentTarget.close(); };   // বাইরে চাপ দিলে বন্ধ
+$('#share').onclick = $('#source').onclick = e => { if (e.target === e.currentTarget) e.currentTarget.close(); };   // বাইরে চাপ দিলে বন্ধ
 
 async function shareTo(to) {
   $('#share').close();
@@ -519,6 +521,10 @@ async function shareTo(to) {
   say(`File downloaded. Drag it into ${to === 'email' ? 'Gmail' : 'WhatsApp Web'}.`);
 }
 
+async function saveImages(blobs, name) {
+  await save(jpgFiles(blobs, name));
+  troubles.push(`${count(blobs.length, 'image')} downloaded.`);
+}
 // PDF থেকে ছবি: যেমন আছে তেমন, জমা থাকে না
 const pdfToJpg = file => job(async () => {
   const blobs = [];
@@ -528,9 +534,97 @@ const pdfToJpg = file => job(async () => {
       blobs.push(await toJpeg(canvas, 0.92));
     }
   } catch (e) { return cannotOpen(file, e); }
-  await save(jpgFiles(blobs, file.name.replace(/\.pdf$/i, '')));
-  troubles.push(`${count(blobs.length, 'image')} downloaded.`);
+  await saveImages(blobs, file.name.replace(/\.pdf$/i, ''));
 });
+
+// ---------- Tool এর ফাইল: app এ জমা scan, নাকি এই device এর folder ----------
+// App থেকে হলে Files পেজে (#files/<tool>) scan এ চাপ দিয়ে বাছা; লেখাগুলো সেখানে দেখায়। Merge এ কয়েকটি লাগে, তাই গোল ঘরে বাছা
+const USES = {
+  merge: 'Tap the circle beside each scan you want in one PDF. They are merged in the order you select them.',
+  split: 'Tap the scan you want to split.',
+  compress: 'Tap the scan you want to make smaller.',
+  pdf: 'Tap the scan you want as images.',
+  text: 'Tap the scan you want to read the text from.',
+  word: 'Tap the scan you want as a Word file.',
+  excel: 'Tap the scan you want as an Excel file.',
+};
+// files: device এর ফাইল, বা জমা scan { name, pages }
+const OCR = { text: files => TextTool.extract(files), word: files => Convert.toWord(files), excel: files => Convert.toExcel(files) };
+const baseOf = f => (f.pages ? f.name : f.name.replace(/\.[^.]+$/, ''));
+const [inApp, onDevice] = $$('#source .to button');
+function askSource(kind) {
+  const need = kind === 'merge' ? 2 : 1;
+  $('#source-title').textContent = $(`[data-page=tools] [data-pick=${kind}] b`).textContent;
+  inApp.disabled = docs.length < need;
+  $('#source p').textContent = docs.length >= need ? '' : need > 1 ? 'This app needs at least 2 saved scans to merge.' : 'No scans are saved in this app yet.';
+  inApp.onclick = () => { $('#source').close(); location.hash = '#files/' + kind; };
+  onDevice.onclick = () => { $('#source').close(); $('#in-' + kind).click(); };
+  $('#source').showModal();
+}
+$('#all').onclick = e => {
+  const kind = location.hash.split('/')[1], a = e.target.closest('a');
+  if (!a || !USES[kind] || kind === 'merge') return;
+  e.preventDefault();
+  location.replace('#files');
+  useScan(kind, docs.find(d => d.id === a.parentNode.dataset.id));
+};
+async function useScan(kind, d) {
+  await queue;                                                  // scan টি এখনও তৈরি হতে থাকলে আগে শেষ হোক
+  const own = (await Store.pages(d)).filter(Boolean);
+  if (!own.length) return;
+  if (kind === 'pdf') job(() => saveImages(own.map(p => p.out), d.name));
+  else if (OCR[kind]) OCR[kind]([{ name: d.name, pages: own }]);
+  else PdfTools[kind](await pdfFile(own, d.name));
+}
+
+// ---------- Home এর গোল বাটন: Tools পেজের যেকোনো ৫টি (Smart Scan মাঝেই থাকে) ----------
+// বাটনগুলো Tools পেজের বাটনেই চাপ দেয়, তাই কাজ এক জায়গায় লেখা। পছন্দ এই browser এ মনে থাকে
+const TOOLS = new Map($$('[data-page=tools] .jobs > :not([href="#camera/scan"])').map(b => [b.dataset.pick || b.hash.split('/')[1], b]));
+const USUAL = ['merge', 'compress', 'text', 'word', 'files'], orbText = b => b.querySelector('svg').outerHTML + `<span>${b.dataset.orb || b.querySelector('b').textContent}</span>`;
+let circle = USUAL, slots = [];                                 // slots: বাছাইয়ের সময়; বাদ দিলে সেই জায়গা null, পরেরটা সেখানেই বসে
+try {
+  const kept = (localStorage.getItem('circle') || '').split(',');
+  if (kept.length === USUAL.length && kept.every(k => TOOLS.has(k))) circle = kept;
+} catch (e) { console.warn(e); }
+function paintCircle() {
+  $$('#hub .orb:not(.core)').forEach((orb, i) => {
+    const tool = TOOLS.get(circle[i]);
+    orb.innerHTML = orbText(tool);
+    orb.setAttribute('aria-label', tool.querySelector('b').textContent);
+    orb.onclick = () => tool.click();
+  });
+}
+paintCircle();
+
+$('#tuner ul').replaceChildren(...[...TOOLS].map(([kind, tool]) => {
+  const li = document.createElement('li');
+  li.innerHTML = `<button role="checkbox">${orbText(tool)}<b></b></button>`;
+  li.firstChild.onclick = () => {
+    const i = slots.indexOf(kind);
+    if (i >= 0) slots[i] = null; else slots[slots.indexOf(null)] = kind;
+    paintTuner();
+  };
+  return li;
+}));
+function paintTuner() {
+  const free = slots.filter(k => !k).length;
+  $$('#tuner li button').forEach((b, i) => {
+    const n = slots.indexOf([...TOOLS.keys()][i]);
+    b.setAttribute('aria-checked', n >= 0);
+    b.querySelector('b').textContent = n >= 0 ? n + 1 : '';
+    b.disabled = n < 0 && !free;
+  });
+  $('#tuner .tell').textContent = free ? `Choose ${free} more.` : 'Tap a tool to take it out, then tap the one you want in its place.';
+  $('#tuner-ok').disabled = !!free;
+}
+$('#tune').onclick = () => { slots = [...circle]; paintTuner(); $('#tuner').showModal(); };
+$('#tuner-reset').onclick = () => { slots = [...USUAL]; paintTuner(); };
+$('#tuner-ok').onclick = () => {
+  circle = slots;
+  try { localStorage.setItem('circle', circle); } catch (e) { console.warn(e); }
+  paintCircle();
+  $('#tuner').close();
+};
 
 // ---------- তালিকা: Recents ও Files ----------
 let byName = false;
@@ -684,7 +778,7 @@ $('#apply').onclick = () => {
 $$('dialog .close').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
 $('#policy').onclick = e => { if (running) e.preventDefault(); };      // আলাদা page, তাই scan তৈরির মাঝে গেলে কাজটা হারিয়ে যেত
 
-// ---------- পেজ বদল (#home, #files, #tools, #me, #doc/<id>, #camera/<scan|id|code>/<doc id>) ----------
+// ---------- পেজ বদল (#home, #files/<find|tool>, #tools, #me, #doc/<id>, #camera/<scan|id|code>/<doc id>) ----------
 let at = 'home';
 function route() {
   const [name, a, b] = location.hash.slice(1).split('/');
@@ -707,7 +801,9 @@ function route() {
   if (at === 'doc') showDoc(d);
   if (at === 'camera') Camera.open(['id', 'code'].includes(a) ? a : 'scan', d);
   if (at === 'files') {
-    $('#merge-tip').hidden = a !== 'merge';
+    $('#use-tip').hidden = !USES[a];
+    $('#use-tip').textContent = USES[a] || '';
+    $('#all').classList.toggle('using', !!USES[a] && a !== 'merge');
     if (a === 'find') $('#find').focus();
   }
 }
@@ -716,23 +812,25 @@ function route() {
 // ফোনে app এর live camera নয়, ফোনের নিজের camera খোলে: focus ও ছবির মান ভালো, আর তারপর upload করা ছবির মতোই auto crop ও Magic Pro হয়
 const isPhone = !matchMedia('(hover: hover) and (pointer: fine)').matches;
 document.body.classList.toggle('phone', isPhone);
+onDevice.querySelector('span').textContent = isPhone ? 'From this phone' : 'From this computer';
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-pick]');
   if (at !== 'camera' && e.target.closest('[data-pick], a[href^="#camera/"]')) retake = null;       // আগের Retake এ ছবি না তুলে ফিরে এলে
-  if (b) $('#in-' + b.dataset.pick).click();
+  if (b) { if (USES[b.dataset.pick]) askSource(b.dataset.pick); else $('#in-' + b.dataset.pick).click(); }
   const shot = isPhone && e.target.closest('a[href^="#camera/"]:not([href="#camera/code"])');
   if (!shot) return;
   if (!shot.hash.startsWith('#camera/id')) e.preventDefault();   // ID Card এ দুই পাশ তুলতে হয়, তাই camera পেজেও যাওয়া লাগে
   $('#in-capture').click();
 });
-for (const kind of ['files', 'images', 'capture', 'pdf', 'split', 'compress', 'text']) {
+for (const kind of ['files', 'images', 'capture', 'pdf', 'merge', 'split', 'compress', 'text', 'word', 'excel']) {
   $('#in-' + kind).onchange = e => {
     const files = [...e.target.files];
     e.target.value = '';
     if (!files.length) return;
     if (kind === 'pdf') pdfToJpg(files[0]);
+    else if (kind === 'merge') PdfTools.merge(files);
     else if (PdfTools[kind]) PdfTools[kind](files[0]);
-    else if (kind === 'text') TextTool.extract(files);
+    else if (OCR[kind]) OCR[kind](files);
     else if (at === 'camera') Camera.take(files);
     else addFiles(files, doc, kind === 'capture' ? 'Scan ' + stamp() : '');
   };

@@ -1,8 +1,8 @@
-// Tools এর OCR অংশ: Text Extract। ছবি বা PDF এর লেখা (বাংলা ও English) copy করার মতো লেখা হয়ে আসে।
+// Tools এর OCR অংশ: Text Extract। ছবি বা PDF এর লেখা (বাংলা ও English) copy করার মতো লেখা হয়ে আসে। Convert to Word ও Excel (convert.js) ও এখানকার readFiles() দিয়ে পড়ে।
 // lib/tesseract/: Tesseract এর engine ও ভাষার ফাইল (Bengali.traineddata এ বাংলা ও English দুটোই আছে)। সব এই device এই চলে, ফল জমা থাকে না।
 const TextTool = (() => {
   // ---------- ছবি থেকে লেখা ----------
-  // read(mode, mats, once): Tesseract দিয়ে পড়া; mode '3' পুরো পাতা, '6' এক টুকরা লেখা, '13' একটিমাত্র লাইন (বড় অক্ষরের লাইন '3' ও '6' এ বাদ পড়ে, এতে পড়ে না)। প্রতিটি ছবি দুইভাবে সাদা-কালো করে পড়া হয় (Otsu ও Sauvola): একটিতে ছোট লেখা, অন্যটিতে দাগ ও ছায়ার পাশের লেখা ভালো আসে।
+  // read(mode, mats, once): Tesseract দিয়ে পড়া; mode '3' পুরো পাতা, '6' এক টুকরা লেখা, '13' ও '7' একটিমাত্র লাইন (বড় অক্ষরের লাইন '3' ও '6' এ বাদ পড়ে, এতে পড়ে না)। প্রতিটি ছবি দুইভাবে সাদা-কালো করে পড়া হয় (Otsu ও Sauvola): একটিতে ছোট লেখা, অন্যটিতে দাগ ও ছায়ার পাশের লেখা ভালো আসে।
   // ফল: প্রতিটি ছবির [একভাবে পাওয়া লাইন, অন্যভাবে পাওয়া লাইন]; once দিলে শুধু প্রথমটি
   const WORD = /[\u0980-\u09ffA-Za-z]{2}/;
   const linesOf = page => (page.blocks || []).flatMap(b => b.paragraphs.flatMap((p, i) => p.lines.map((l, j) => ({ box: l.bbox, words: l.words, gap: !i && !j }))));
@@ -30,13 +30,15 @@ const TextTool = (() => {
       if (a.length !== 1 || b.length !== 1 || a[0].words.length !== b[0].words.length) return all(b) > all(a) ? b : a;
       return { ...a[0], words: a[0].words.map((w, i) => (trust(b[0].words[i]) > trust(w) ? b[0].words[i] : w)) };
     }).filter(l => sure(l.words) > 0)                             // সই বা দাগ থেকে আসা অর্থহীন লেখা বাদ
-      .map(l => ({ ...l, text: tidy(l.words.map(w => spell(w.text)).join(' ')) })).filter(l => l.text);
+      .map(l => ({ ...l, text: textOf(l.words) })).filter(l => l.text);
   }
+  const textOf = words => tidy(words.map(w => spell(w.text)).join(' '));
 
   const merge = looks => looks.map(join).reduce((a, b) => join([a, b]));
 
   // looks: একই পাতার এক বা একাধিক ছবি (মাপ এক), প্রথমটি পরিষ্কার করা। সবগুলো পড়ে মেলানো হয়
-  async function pageText(looks, read) {
+  // ফল: { w, h, lines, tables }, মাপ সোজা করা পাতার px এ। lines: [{ box, words, gap, text, pen, under }]; tables: [{ x, y, width, height, tops, lefts, cells: [{ x, y, width, height, r, c, lines }] }]
+  async function readPage(looks, read) {
     const bin = [], own = m => (bin.push(m), m);
     try {
       let pages = looks.map(image => { const page = own(new cv.Mat()); cv.cvtColor(own(cv.matFromImageData(image)), page, cv.COLOR_RGBA2GRAY); return page; });
@@ -53,13 +55,37 @@ const TextTool = (() => {
         const at = lines.findIndex(o => o.box.y0 > l.box.y0);
         lines.splice(at < 0 ? lines.length : at, 0, l);
       }
-      const parts = lines.map(l => ({ y: (l.box.y0 + l.box.y1) / 2, gap: l.gap, text: l.text }));
-      for (const t of tables) {
-        const text = await tableText(own, pages, t, read), at = parts.findIndex(p => p.y > t.y);
-        if (text) parts.splice(at < 0 ? parts.length : at, 0, { y: t.y, gap: true, text }, { y: t.y, gap: true, text: '' });
-      }
-      return parts.map((p, i) => (p.gap && i ? '\n' : '') + p.text).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+      for (const t of tables) await readTable(own, pages, t, read);
+      for (const l of [...lines, ...tables.flatMap(t => t.cells.flatMap(c => c.lines))]) Object.assign(l, strokes(pages[0], l.box));
+      return { w: pages[0].cols, h: pages[0].rows, lines, tables };
     } finally { bin.forEach(m => m.delete()); }
+  }
+  // Copy করার মতো লেখা। টেবিলের প্রতি সারি এক লাইনে, ঘরের মাঝে tab, তাই Excel বা Word এ paste করলে ঘরে ঘরে বসে
+  function pageText({ lines, tables }) {
+    const parts = lines.map(l => ({ y: (l.box.y0 + l.box.y1) / 2, gap: l.gap, text: l.text }));
+    for (const { y, tops, lefts, cells } of tables) {
+      const rows = tops.map(() => lefts.map(() => '')), at = parts.findIndex(p => p.y > y);
+      for (const c of cells) if (c.lines.length) rows[c.r][c.c] = c.lines.map(l => l.text).join(' ');
+      const text = rows.filter(r => r.some(Boolean)).map(r => r.join('\t').trimEnd()).join('\n');
+      if (text) parts.splice(at < 0 ? parts.length : at, 0, { y, gap: true, text }, { y, gap: true, text: '' });
+    }
+    return parts.map((p, i) => (p.gap && i ? '\n' : '') + p.text).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  // লাইনের কলম কত মোটা (px, মোটা অক্ষর চেনার জন্য) ও নিচে দাগ আছে কি না
+  function strokes({ data, cols, rows }, { x0, y0, x1, y1 }) {
+    const h = y1 - y0, dark = (x, y) => data[y * cols + x] < 128;
+    let area = 0, edge = 1, under = false;
+    for (let y = Math.max(1, y0); y < Math.min(rows, y1 + h / 4); y++) {
+      for (let x = Math.max(1, x0), run = 0; x < Math.min(cols, x1); x++) {
+        const on = dark(x, y);
+        run = on ? run + 1 : 0;
+        if (run > 0.6 * (x1 - x0) && run > 2 * h && y > y0 + 0.6 * h) under = true;
+        if (y >= y1) continue;
+        area += on;
+        edge += (on !== dark(x, y - 1)) + (on !== dark(x - 1, y));
+      }
+    }
+    return { pen: 2 * area / edge, under };
   }
 
   // পুরো পাতা পড়ার সময় engine কখনো আস্ত শিরোনাম বা লাইন ছেড়ে যায়। কালি আছে অথচ লেখা আসেনি, এমন জায়গা আলাদা করে আবার পড়া
@@ -74,10 +100,13 @@ const TextTool = (() => {
       if (b.width > 24 * unit && b.height > 9 * unit && b.height < 60 * unit) spots.push(b);
     }
     const cuts = spots.map(b => padded(own, page, b)), found = await read('13', cuts);
-    return found.flatMap((p, i) => join(p).filter(l => sure(l.words, 60) > 0 && WORD.test(l.text)).map(l => {
-      const { x, y } = spots[i], { x0, y0, x1, y1 } = l.box;
-      return { ...l, text: l.text.replace(/^[^\u0980-\u09ffA-Za-z0-9(]+ /, ''), gap: false, box: { x0: x0 + x - 16, y0: y0 + y - 16, x1: x1 + x - 16, y1: y1 + y - 16 } };
-    })).sort((a, b) => a.box.y0 - b.box.y0);
+    return found.flatMap((p, i) => join(p).filter(l => sure(l.words, 60) > 0 && WORD.test(l.text))
+      .map(l => ({ ...placed(l, spots[i]), text: l.text.replace(/^[^\u0980-\u09ffA-Za-z0-9(]+ /, ''), gap: false }))).sort((a, b) => a.box.y0 - b.box.y0);
+  }
+  // padded() এর টুকরায় পাওয়া লাইনকে পাতার জায়গায় বসানো
+  function placed(line, { x, y }) {
+    const on = b => ({ x0: b.x0 + x - 16, y0: b.y0 + y - 16, x1: b.x1 + x - 16, y1: b.y1 + y - 16 });
+    return { ...line, box: on(line.box), words: line.words.map(w => ({ ...w, bbox: on(w.bbox) })) };
   }
   function padded(own, page, box) {                              // এক টুকরা, চারপাশে ১৬ px সাদা: কিনারায় লাগা অক্ষর engine ভালো পড়ে না
     const pic = own(new cv.Mat());
@@ -147,24 +176,75 @@ const TextTool = (() => {
     return tables.sort((a, b) => a.y - b.y);
   }
 
-  // টেবিলের লেখা: প্রতি সারি এক লাইনে, ঘরের মাঝে tab, তাই Excel বা Word এ paste করলে ঘরে ঘরে বসে
-  async function tableText(own, pages, { cells }, read) {
-    const near = Math.max(pages[0].cols, pages[0].rows) / 130;
+  // টেবিলের ঘর সাজানো ও পড়া। table এ বসে tops ও lefts (সারি ও কলামের শুরু), আর প্রতিটি ঘরে r, c, rs, cs (কয় সারি ও কলাম জুড়ে), lines
+  async function readTable(own, pages, table, read) {
+    const { cells } = table, near = Math.max(pages[0].cols, pages[0].rows) / 130;
     const steps = key => [...new Set(cells.map(c => c[key]))].sort((a, b) => a - b).filter((v, i, all) => !i || v - all[i - 1] > near);
-    const at = (list, v) => list.findLastIndex(s => s <= v + 1), tops = steps('y'), lefts = steps('x');
-    const full = cells.map(({ x, y, width, height }) => {
-      const pics = pages.map(page => padded(own, page, new cv.Rect(x, y, width, height)));
+    const at = (list, v) => list.findLastIndex(s => s <= v + 1), tops = steps('y'), lefts = steps('x'), owner = tops.map(() => lefts.map(() => null));
+    const free = (r, c, r1, c1) => owner.slice(r, r1 + 1).every(row => row.slice(c, c1 + 1).every(o => !o));
+    const put = (cell, r, c, r1 = r, c1 = c) => { Object.assign(cell, { r, c, rs: r1 - r + 1, cs: c1 - c + 1, lines: [] }); for (let i = r; i <= r1; i++) owner[i].fill(cell, c, c1 + 1); };
+    Object.assign(table, { tops, lefts });
+    for (const cell of [...cells].sort((a, b) => a.y - b.y || a.x - b.x)) {
+      const { x, y, width, height } = cell, r = at(tops, y), c = at(lefts, x), last = (list, end) => list.findLastIndex(s => s < end - near);
+      let r1 = Math.max(r, last(tops, y + height)), c1 = Math.max(c, last(lefts, x + width));
+      if (owner[r][c]) { cells.splice(cells.indexOf(cell), 1); continue; }
+      while (!free(r, c, r, c1)) c1--;
+      while (!free(r, c, r1, c1)) r1--;
+      put(cell, r, c, r1, c1);
+    }
+    // দাগ ভাঙা বা clip এ ঢাকা থাকলে ঘর ধরা পড়ে না; সারি ও কলামের হিসাবে বসানো, নইলে তার লেখা হারায়
+    tops.forEach((y, r) => lefts.forEach((x, c) => {
+      if (owner[r][c]) return;
+      const cell = { x, y, width: Math.round((lefts[c + 1] ?? table.x + table.width) - x - near / 4), height: Math.round((tops[r + 1] ?? table.y + table.height) - y - near / 4) };
+      put(cell, r, c);
+      cells.push(cell);
+    }));
+    const full = cells.map(cell => ({ cell, spot: tight(pages[0], cell) })).filter(({ spot }) => spot);
+    const seen = [], share = l => sure(l.words, 0) / l.words.reduce((t, w) => t + w.text.length, 0);
+    const add = async (mode, spots, least) => {                    // spots: [{ cell, spot }], ঘর বা তার একটি লাইন
+      const found = await read(mode, spots.flatMap(({ spot }) => pages.map(page => padded(own, page, spot)))), n = pages.length;
+      spots.forEach(({ cell, spot }, i) => {
+        const looks = found.slice(i * n, i * n + n);
+        cell.lines.push(...merge(looks).filter(l => sure(l.words, least) > 0).map(l => placed(l, spot)));
+        seen.push(...looks.flat(2).map(l => [cell, placed(l, spot)]));
+      });
+    };
+    await add('6', full, 40);
+    for (const mode of ['13', '7']) await add(mode, full.flatMap(({ cell }) => unread(pages[0], cell, near)), 60);      // '7' এ একা অঙ্ক বা ছোট শব্দ আসে, যা '13' এও বাদ পড়ে
+    for (const { cell, spot } of full.flatMap(({ cell }) => unread(pages[0], cell, near))) {       // তবু কালি থেকে গেলে অনিশ্চিত লেখার সেরাটি: চুপচাপ হারানোর চেয়ে ভুল সহ থাকা ভালো। ছোট টুকরা দাগের হয়, তাই অন্তত চার অক্ষরের শব্দ
+      const inside = ([from, { box: b }]) => from === cell && Math.abs((b.y0 + b.y1) / 2 - spot.y - spot.height / 2) < spot.height / 2;
+      const best = seen.filter(inside).map(([, l]) => ({ ...l, text: textOf(l.words) })).filter(l => /[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}.,/-]{2,}[\p{L}\p{M}\p{N}]/u.test(l.text)).sort((a, b) => share(b) - share(a))[0];
+      if (best) cell.lines.push(best);
+    }
+    for (const { cell } of full) cell.lines.sort((a, b) => a.box.y0 - b.box.y0);
+    for (const { cell } of full) if (cell.lines.length === 1 && cell.lines[0].text === 'l') cell.lines[0].text = '1';       // একা 1 কে engine l পড়ে
+    if (full.filter(({ cell }) => cell.lines.some(l => /[\u0980-\u09ff]/.test(l.text))).length < full.length / 2) return;
+    for (const { cell } of full) {                                    // বাংলা টেবিলে দাগের টুকরা থেকে আসা English অক্ষর বাদ (|, f, TO)
+      cell.lines = cell.lines.map(l => ({ ...l, words: l.words.filter(({ text, confidence }) => /[\u0980-\u09ff]/.test(text) || /[A-Za-z0-9-]/.test(text) && confidence > (/[A-Za-z]{2}|\d/.test(text) ? 70 : 90)) }))
+        .map(l => (l.words.length ? { ...l, text: textOf(l.words) } : l)).filter(l => l.words.length && l.text);
+      if (cell.lines.length === 1) cell.lines[0].text = { '>': '১', 8: '৪', 0: '০' }[cell.lines[0].text] || cell.lines[0].text;     // ঘরে একটিমাত্র অঙ্ক থাকলে এমন ভুল হয়
+    }
+  }
+  // জায়গাটির যেটুকুতে লেখা আছে, কিছু না থাকলে null। চারপাশের ফাঁকা সহ পড়লে engine ফাঁকাতেও অক্ষর দেখে
+  function tight({ data, cols, rows }, { x, y, width, height }) {
+    const across = new Uint16Array(width), down = new Uint16Array(height);
+    let dark = 0;
+    for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) if (data[(y + j) * cols + x + i] < 150) { across[i]++; down[j]++; dark++; }
+    const ends = list => [Math.max(0, list.findIndex(n => n > 1) - 2), Math.min(list.length, list.findLastIndex(n => n > 1) + 3)], [x0, x1] = ends(across), [y0, y1] = ends(down);
+    return dark > Math.max(cols, rows) / 130 ? new cv.Rect(x + x0, y + y0, x1 - x0, y1 - y0) : null;
+  }
+  // ঘরের যে লাইনে কালি আছে অথচ লেখা আসেনি
+  function unread(page, cell, near) {
+    const { data, cols } = page, { x, y, width, height } = cell, list = [];
+    for (let j = y, from = y; j <= y + height; j++) {
       let dark = 0;
-      for (const v of pics[0].data) if (v < 150) dark++;
-      return { r: at(tops, y), c: at(lefts, x), pics, dark };
-    }).filter(c => c.dark > near);
-    const rows = tops.map(() => lefts.map(() => ''));
-    const fill = (cells, found, least) => cells.forEach(({ r, c }, i) => { const n = found.length / cells.length; rows[r][c] = merge(found.slice(i * n, i * n + n)).filter(l => sure(l.words, least) > 0).map(l => l.text).join(' '); });
-    fill(full, await read('6', full.flatMap(c => c.pics)), 40);
-    const none = full.filter(c => !rows[c.r][c.c]);
-    fill(none, await read('13', none.map(c => c.pics[0])), 60);
-    if (/[০-৯]/.test(rows.flat().join())) for (const r of rows) r.forEach((t, c) => { r[c] = { '>': '১', 8: '৪', 0: '০' }[t] || t; });     // ঘরে একটিমাত্র অঙ্ক থাকলে এমন ভুল হয়
-    return rows.filter(r => r.some(Boolean)).map(r => r.join('\t').trimEnd()).join('\n');
+      if (j < y + height && !cell.lines.some(({ box }) => j >= box.y0 && j <= box.y1)) for (let i = x; i < x + width; i++) if (data[j * cols + i] < 150) dark++;
+      if (dark > 1) continue;
+      const spot = j - from > 0.6 * near && tight(page, { x, y: from, width, height: j - from });
+      if (spot) list.push({ cell, spot });
+      from = j + 1;
+    }
+    return list;
   }
 
   // Engine এর নিয়মিত ভুল শুধরানো
@@ -242,38 +322,62 @@ const TextTool = (() => {
     };
   }
 
+  const LOOKS = ['advance', 'basic'];                            // Pro তে ছোট অক্ষরের ফাঁক বুজে যায়, তাই Advance। PDF এ পরিষ্কার করতে গিয়ে কিছু লাইন নষ্ট হয়, তাই না করেও পড়া; ফোনের ছবিতে তাতে অঙ্ক ভুল আসে, তাই শুধু প্রথমটি
+  // জমা page: আসল ছবি থেকে আগের মতোই কেটে আবার Advance এ, তার ওপর মোছা অংশ ও বসানো লেখা। Watermark ও সই বাদ, সেগুলো লেখা পড়া নষ্ট করে। PDF থেকে আসা page এর লম্বা দিক ঠিক LOAD_LONG
+  async function saved({ card, base, out, parts: [part], marks = [] }) {
+    const from = await imageToCanvas(card ? base || out : part.src), image = from.getContext('2d').getImageData(0, 0, from.width, from.height);
+    const looks = LOOKS.slice(0, Math.max(from.width, from.height) === LOAD_LONG ? 2 : 1);
+    return (card ? [image] : looks.map(look => Scan.process(image, asQuad(part.quad), part.rot, look).image)).map(image => {
+      const [c, x] = canvasOf(image.width, image.height);
+      x.putImageData(image, 0, 0);
+      Edit.draw(c, marks.filter(m => m.t !== 'water' && m.t !== 'sign'));
+      return x.getImageData(0, 0, c.width, c.height);
+    });
+  }
+
+  // files (device এর ফাইল, বা জমা scan { name, pages }) এর প্রতিটি পাতা পড়া (job এর ভেতরে)। ফল: readPage() এর তালিকা, কিছু পড়া না গেলে খালি
+  async function readFiles(files, tool) {
+    const pages = [];
+    say('Getting ready to read…');
+    let engine;
+    try { engine = await start(); }
+    catch (e) { console.error(e); troubles.push(location.protocol === 'file:' ? `${tool} works only in the online app.` : `${tool} could not start. Connect to the internet once and try again.`); return pages; }
+    const add = async (canvas, pdf) => {
+      const image = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+      await new Promise(r => setTimeout(r, 30));                  // আগে স্ক্রিনে অগ্রগতি দেখানোর সুযোগ
+      pages.push(await readPage(LOOKS.slice(0, pdf ? 2 : 1).map(look => Scan.process(image, null, 0, look).image), engine.read));
+    };
+    try {
+      for (const f of files) {
+        try {
+          if (f.pages) {
+            for (const [i, p] of f.pages.entries()) {
+              say(f.pages.length > 1 ? `Reading page ${i + 1} of ${f.pages.length}` : 'Reading the text…');
+              await new Promise(r => setTimeout(r, 30));
+              pages.push(await readPage(await saved(p), engine.read));
+            }
+          } else if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
+            for await (const { canvas, i, n } of pdfPages(f)) { say(`Reading page ${i} of ${n}`); await add(canvas, true); }
+          } else {
+            say(files.length > 1 ? `Reading page ${files.indexOf(f) + 1} of ${files.length}` : 'Reading the text…');
+            await add(await imageToCanvas(f));
+          }
+        } catch (e) { cannotOpen(f, e); }
+      }
+    } finally { engine.stop(); }
+    const found = pages.some(pageText);
+    if (pages.length && !found) troubles.push('No text was found. Use a clear, sharp picture of printed text.');
+    return found ? pages : [];
+  }
+
   // ---------- পর্দা ----------
   const box = $('#text'), area = $('#text textarea'), copy = $('#text-copy');
   let title = '';
   function extract(files) {
-    const texts = [];
-    return job(async () => {
-      say('Getting ready to read…');
-      let engine;
-      try { engine = await start(); }
-      catch (e) { console.error(e); return troubles.push(location.protocol === 'file:' ? 'Text Extract works only in the online app.' : 'Text Extract could not start. Connect to the internet once and try again.'); }
-      const add = async (canvas, pdf) => {
-        const image = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
-        await new Promise(r => setTimeout(r, 30));                // আগে স্ক্রিনে অগ্রগতি দেখানোর সুযোগ
-        const looks = pdf ? ['advance', 'basic'] : ['advance'];    // Pro তে ছোট অক্ষরের ফাঁক বুজে যায়, তাই Advance। PDF এ পরিষ্কার করতে গিয়ে কিছু লাইন নষ্ট হয়, তাই না করেও পড়া; ফোনের ছবিতে তাতে অঙ্ক ভুল আসে
-        texts.push(await pageText(looks.map(look => Scan.process(image, null, 0, look).image), engine.read));
-      };
-      try {
-        for (const f of files) {
-          try {
-            if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
-              for await (const { canvas, i, n } of pdfPages(f)) { say(`Reading page ${i} of ${n}`); await add(canvas, true); }
-            } else {
-              say(files.length > 1 ? `Reading page ${files.indexOf(f) + 1} of ${files.length}` : 'Reading the text…');
-              await add(await imageToCanvas(f));
-            }
-          } catch (e) { cannotOpen(f, e); }
-        }
-      } finally { engine.stop(); }
-      if (texts.length && !texts.some(Boolean)) troubles.push('No text was found. Use a clear, sharp picture of printed text.');
-    }).then(() => {
-      if (!texts.some(Boolean)) return;
-      title = files[0].name.replace(/\.[^.]+$/, '') + ' (Text)';
+    let texts = [];
+    return job(async () => { texts = (await readFiles(files, 'Text Extract')).map(pageText); }).then(() => {
+      if (!texts.length) return;
+      title = baseOf(files[0]) + ' (Text)';
       area.value = texts.filter(Boolean).join('\n\n');
       copy.textContent = 'Copy';
       $('#text small').textContent = `${files.length > 1 ? count(files.length, 'file') : files[0].name} · ${count(texts.length, 'page')}`;
@@ -285,5 +389,5 @@ const TextTool = (() => {
   copy.onclick = () => navigator.clipboard.writeText(area.value).then(() => { copy.textContent = 'Copied'; }, e => { console.error(e); copy.textContent = 'Copy failed'; });
   $('#text-share').onclick = () => shareFiles([new File([area.value], fileName(title) + '.txt', { type: 'text/plain' })], title);
 
-  return { extract };
+  return { extract, readFiles, textOf };
 })();

@@ -1,4 +1,4 @@
-// Tools এর PDF অংশ: Split (page বেছে আলাদা PDF) ও Compress (ভেতরের ছবি ছোট করা)। lib/pdf-lib.min.js মূল PDF এর page ই নেয়, তাই লেখা লেখাই থাকে, ছবি হয়ে যায় না।
+// Tools এর PDF অংশ: Merge (device এর কয়েকটি PDF এক করা; জমা scan এর merge app.js এ), Split (page বেছে আলাদা PDF) ও Compress (ভেতরের ছবি ছোট করা)। lib/pdf-lib.min.js মূল PDF এর page ই নেয়, তাই লেখা লেখাই থাকে, ছবি হয়ে যায় না।
 // ফল জমা থাকে না, সরাসরি #share এ যায় (Download, WhatsApp, Email)।
 const PdfTools = (() => {
   const base = file => file.name.replace(/\.pdf$/i, ''), pause = () => new Promise(r => setTimeout(r, 30));     // পর্দায় অগ্রগতি দেখানোর সুযোগ
@@ -118,6 +118,53 @@ const PdfTools = (() => {
       }
     });
     if (files.length === list.length) shareFiles(files, files.length > 1 ? `${name} (${files.length} PDFs)` : files[0].name);
+  };
+
+  // ---------- Merge ----------
+  const joiner = $('#join');
+  let all = [], order = [];                                      // all: দেখানো ফাইল; order: যেগুলো এক হবে, ক্রমে
+  function paintJoin() {
+    $$('#join li button').forEach((b, i) => {
+      const n = order.indexOf(all[i]);
+      b.setAttribute('aria-checked', n >= 0);
+      b.querySelector('b').textContent = n >= 0 ? n + 1 : '';
+    });
+    $('#join-ok').disabled = order.length < 2;
+  }
+  function merge(files) {                                        // পর্দা খোলা থাকলে আগেরগুলোর সাথে যোগ হয়
+    if (!joiner.open) { all = []; order = []; $('#join ul').replaceChildren(); joiner.showModal(); }
+    all.push(...files);
+    order.push(...files);
+    $('#join ul').append(...files.map(f => {
+      const li = document.createElement('li');
+      li.innerHTML = '<button role="checkbox"><b></b><span></span><small></small></button>';
+      li.querySelector('span').textContent = f.name;
+      li.querySelector('small').textContent = size(f.size);
+      li.firstChild.onclick = () => { order = order.includes(f) ? order.filter(x => x !== f) : [...order, f]; paintJoin(); };
+      return li;
+    }));
+    paintJoin();
+  }
+  $('#join-more').onclick = () => $('#in-merge').click();
+  $('#join-ok').onclick = async () => {
+    const list = order;
+    let file;
+    joiner.close();
+    await job(async () => {
+      let out;
+      for (const [i, f] of list.entries()) {
+        say(`Adding PDF ${i + 1} of ${list.length}`);
+        await pause();
+        try {
+          const pdf = await load(new Uint8Array(await f.arrayBuffer()));
+          freePages(pdf);
+          out ||= await PDFLib.PDFDocument.create();
+          (await out.copyPages(pdf, pdf.getPageIndices())).forEach(p => out.addPage(p));
+        } catch (e) { return cannotOpen(f, e); }                 // একটি বাদ দিয়ে বাকিগুলো জুড়লে user টের না-ও পেতে পারেন
+      }
+      file = toFile(await out.save(), base(list[0]) + ' (Merge)');
+    });
+    if (file) shareFiles([file], file.name);
   };
 
   // ---------- Compress ----------
@@ -265,5 +312,5 @@ const PdfTools = (() => {
     return o;
   }
 
-  return { split, compress };
+  return { merge, split, compress };
 })();

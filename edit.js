@@ -1,4 +1,4 @@
-// Edit screen (#edit): Image (Crop, Filter, Smart Erase, Retake), Markup (Sign, Add Text, Brush, Add Watermark), Page (Collage, Page Title)।
+// Edit screen (#edit): Image (Crop, Filter, Smart Erase, Retake), Markup (Sign, Add Text, Brush, Add Watermark), Page (Collage, Page Title), OCR (Text Extract, Convert to Word, Convert to Excel)।
 // যা বসানো হয় তা page.marks এ আলাদা জিনিস হয়ে থাকে, তাই পরেও সরানো, বদলানো বা মোছা যায়। শেষ ছবি বানায় app.js এর seal()।
 // x, y ও pts: page এর চওড়া ও লম্বার 0..1; size: লম্বা দিকের কত ভাগ; turn: কতবার 90° ঘোরানো
 //   { t: 'erase' | 'brush', pts, size, color }
@@ -86,6 +86,7 @@ const Edit = (() => {
 
   // ---------- এখনকার page ----------
   let own, page, marks = [], past = [], dirty = false;                // past: Undo এর জন্য আগের marks গুলো
+  let shelf = '', whole = false;                                      // shelf: খোলা tab; whole: OCR সব page এ, নাকি শুধু এটায়
   let mode = '', picked = null, side = 0, now = null;                 // mode: '' | filter | erase | brush; now: চলমান দাগ
   let turn = 0, loading = false, view = { x: 0, y: 0, z: 1 };
   const ink = { color: INKS[0], erase: 0.018, brush: 0.004 };
@@ -197,7 +198,9 @@ const Edit = (() => {
     $('#edit .flip b').textContent = `${i + 1} / ${pages.length}`;
     $('#prev').disabled = i < 1;
     $('#next').disabled = i > pages.length - 2;
-    $('#side').hidden = page?.parts.length !== 2;
+    $('#side').hidden = shelf === 'ocr' || page?.parts.length !== 2;
+    $('#span').hidden = shelf !== 'ocr' || pages.length < 2;
+    $$('#span button').forEach((b, n) => b.setAttribute('aria-pressed', !!n === whole));
     $$('#side button').forEach((b, n) => b.setAttribute('aria-pressed', n === side));
     $('#looks').hidden = mode !== 'filter';
     $$('#looks button').forEach(b => b.setAttribute('aria-pressed', !!page && b.dataset.look === lookOf(page)));
@@ -206,14 +209,17 @@ const Edit = (() => {
     $('#thick').hidden = !THICK[mode];
   }
   function tab(name) {
+    shelf = name;
     $$('#edit .tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === name));
     $$('#edit .acts').forEach(a => { a.hidden = a.dataset.tab !== name; });
+    buttons();
   }
   $$('#edit .tabs button').forEach(b => { b.onclick = () => { set(''); tab(b.dataset.tab); }; });
   $('#prev').onclick = () => { commit(); open(pages[pages.indexOf(page) - 1]); };
   $('#next').onclick = () => { commit(); open(pages[pages.indexOf(page) + 1]); };
   $('#edit-ok').onclick = close;
   $$('#side button').forEach((b, n) => { b.onclick = () => { side = n; buttons(); }; });
+  $$('#span button').forEach((b, n) => { b.onclick = () => { whole = !!n; buttons(); }; });
   $$('#looks button').forEach(b => {
     b.onclick = async () => {
       if (b.dataset.look === lookOf(page)) return;
@@ -475,6 +481,11 @@ const Edit = (() => {
 
   // ---------- বাটন ----------
   const toggle = m => () => set(mode === m ? '' : m);
+  const read = kind => () => {
+    const list = whole ? [...pages] : [page], part = list.length < pages.length ? ` - ${pages.indexOf(page) + 1}` : '';
+    commit();                                                          // এইমাত্র মোছা বা বসানো লেখাও যেন ধরা পড়ে
+    OCR[kind]([{ name: own.name + part, pages: list }]);
+  };
   const TOOLS = {
     crop: async () => { set(''); await commit(); openCrop(page, page.parts[side] || page.parts[0]); },
     filter: toggle('filter'), erase: toggle('erase'), brush: toggle('brush'),
@@ -484,6 +495,7 @@ const Edit = (() => {
     water: () => { set(''); water(); },
     collage: () => { set(''); openCollage(); },
     title: () => { set(''); write(marks.find(m => m.title), true); },
+    extract: read('text'), word: read('word'), excel: read('excel'),
   };
   $$('#edit [data-tool]').forEach(b => { b.onclick = TOOLS[b.dataset.tool]; });
 

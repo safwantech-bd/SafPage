@@ -25,6 +25,8 @@
   <symbol id="i-compress" viewBox="0 0 24 24"><path d="M6.2 2.5h8.3L20 8v11.3a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 19.3V4.7a2.2 2.2 0 0 1 2.2-2.2z" fill="currentColor"/><path d="M12 5.8v4.4m-2-2 2 2 2-2M12 18.2v-4.4m-2 2 2-2 2 2" class="s w"/></symbol>
   <symbol id="i-jpg" viewBox="0 0 24 24"><path d="M6.2 2.5h8.3L20 8v11.3a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 19.3V4.7a2.2 2.2 0 0 1 2.2-2.2z" fill="currentColor"/><circle cx="9" cy="10.5" r="1.4" fill="var(--hole, #fff)"/><path d="m6.5 17.5 3.4-3.9 2.2 2.2 2.3-3 3.1 4.7z" fill="var(--hole, #fff)"/></symbol>
   <symbol id="i-ocr" viewBox="0 0 24 24"><path d="M6.2 2.5h8.3L20 8v11.3a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 19.3V4.7a2.2 2.2 0 0 1 2.2-2.2z" fill="currentColor"/><path d="M8.3 11.6V9.8h7.4v1.8M12 9.8v7.4m-1.6 0h3.2" class="s w"/></symbol>
+  <symbol id="i-word" viewBox="0 0 24 24"><path d="M6.2 2.5h8.3L20 8v11.3a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 19.3V4.7a2.2 2.2 0 0 1 2.2-2.2z" fill="currentColor"/><path d="m7.6 10.2 1.9 7 2.5-6.4 2.5 6.4 1.9-7" class="s w"/></symbol>
+  <symbol id="i-excel" viewBox="0 0 24 24"><path d="M6.2 2.5h8.3L20 8v11.3a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 19.3V4.7a2.2 2.2 0 0 1 2.2-2.2z" fill="currentColor"/><path d="M7.6 10.4h8.8v7.2H7.6zM7.6 14h8.8M11 10.4v7.2" class="s w"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><rect x="5.5" y="2" width="13" height="20" rx="3" fill="currentColor"/><path d="M12 7v7m-2.8-2.8L12 14l2.8-2.8M10.5 18.2h3" class="s w"/></symbol>
 
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3l8.5 7.5V19a2 2 0 0 1-2 2h-4v-5.5h-5V21h-4a2 2 0 0 1-2-2z" fill="currentColor"/></symbol>
@@ -106,11 +108,8 @@
             <use class="focus" href="#i-focus"/>
             <path class="beam" d="M16 50h68"/>
           </svg>Scan</a>
-        <button class="orb" data-pick="images" aria-label="Import Images"><svg><use href="#i-image"/></svg>Images</button>
-        <a class="orb" href="#camera/id" aria-label="ID Card"><svg><use href="#i-card"/></svg>ID Card</a>
-        <a class="orb" href="#camera/code" aria-label="QR Code / Barcode"><svg><use href="#i-qr"/></svg>QR Code</a>
-        <a class="orb" href="#files/merge" aria-label="PDF Merge"><svg><use href="#i-merge"/></svg>Merge</a>
-        <button class="orb" data-pick="files" aria-label="Import Files"><svg><use href="#i-import"/></svg>Files</button>
+        <button class="orb"></button><button class="orb"></button><button class="orb"></button><button class="orb"></button><button class="orb"></button>
+        <button id="tune" aria-label="Change the tools in this circle"><svg><use href="#i-pen"/></svg>Edit</button>
       </div>
       <div class="drop desk">
         <div>
@@ -145,7 +144,7 @@
     <div class="cards">
       <button data-pick="files"><svg><use href="#i-import"/></svg>Import Files</button>
       <button data-pick="images"><svg><use href="#i-image"/></svg>Import Images</button>
-      <a href="#files/merge"><svg><use href="#i-merge"/></svg>PDF Merge</a>
+      <button data-pick="merge"><svg><use href="#i-merge"/></svg>PDF Merge</button>
     </div>
     <div class="sheet">
       <div class="head">
@@ -153,7 +152,7 @@
         <button class="ico" id="sort"><svg><use href="#i-sort"/></svg></button>
         <button class="ico" id="layout"><svg><use href="#i-grid"/></svg></button>
       </div>
-      <p class="tip" id="merge-tip" hidden>Tap the circle beside each scan you want in one PDF. They are merged in the order you select them.</p>
+      <p class="tip" id="use-tip" hidden></p>
       <ul class="docs" id="all"></ul>
       <div class="empty">
         <svg><use href="#i-files"/></svg>
@@ -169,20 +168,22 @@
     <div class="jobs">
       <a href="#camera/scan"><i><svg><use href="#i-scan"/></svg></i><span><b>Smart Scan</b>Scan paper with the camera. Finds the corners, straightens and cleans the page.</span></a>
       <a href="#camera/id"><i><svg><use href="#i-card"/></svg></i><span><b>ID Card</b>Front and back of a card on one A4 page, in actual size.</span></a>
-      <a href="#camera/code"><i><svg><use href="#i-qr"/></svg></i><span><b>QR / Barcode</b>Read a QR code or barcode with the camera or from an image.</span></a>
-      <button data-pick="images"><i><svg><use href="#i-image"/></svg></i><span><b>Import Images</b>Clean scans from photos you already have.</span></button>
-      <button data-pick="files"><i><svg><use href="#i-import"/></svg></i><span><b>Import Files</b>Bring in a scanned PDF or images and clean them up.</span></button>
+      <a href="#camera/code" data-orb="QR Code"><i><svg><use href="#i-qr"/></svg></i><span><b>QR / Barcode</b>Read a QR code or barcode with the camera or from an image.</span></a>
+      <button data-pick="images" data-orb="Images"><i><svg><use href="#i-image"/></svg></i><span><b>Import Images</b>Clean scans from photos you already have.</span></button>
+      <button data-pick="files" data-orb="Files"><i><svg><use href="#i-import"/></svg></i><span><b>Import Files</b>Bring in a scanned PDF or images and clean them up.</span></button>
     </div>
     <h2 class="group">PDF</h2>
     <div class="jobs">
-      <a href="#files/merge"><i><svg><use href="#i-merge"/></svg></i><span><b>PDF Merge</b>Join several saved scans into one PDF.</span></a>
-      <button data-pick="split"><i><svg><use href="#i-split"/></svg></i><span><b>PDF Split</b>Take out some pages, or cut a PDF into several files.</span></button>
-      <button data-pick="compress"><i><svg><use href="#i-compress"/></svg></i><span><b>PDF Compress</b>Make a PDF smaller, so it is easy to send.</span></button>
+      <button data-pick="merge" data-orb="Merge"><i><svg><use href="#i-merge"/></svg></i><span><b>PDF Merge</b>Join several saved scans or PDF files into one PDF.</span></button>
+      <button data-pick="split" data-orb="Split"><i><svg><use href="#i-split"/></svg></i><span><b>PDF Split</b>Take out some pages, or cut a PDF into several files.</span></button>
+      <button data-pick="compress" data-orb="Compress"><i><svg><use href="#i-compress"/></svg></i><span><b>PDF Compress</b>Make a PDF smaller, so it is easy to send.</span></button>
       <button data-pick="pdf"><i><svg><use href="#i-jpg"/></svg></i><span><b>PDF to Images</b>Download every page of a PDF as a separate JPG.</span></button>
     </div>
     <h2 class="group">OCR</h2>
     <div class="jobs">
       <button data-pick="text"><i><svg><use href="#i-ocr"/></svg></i><span><b>Text Extract</b>Turn a photo or PDF into text you can copy. Reads Bangla and English.</span></button>
+      <button data-pick="word"><i><svg><use href="#i-word"/></svg></i><span><b>Convert to Word</b>Turn a photo or PDF into a Word file you can edit, with real text and tables.</span></button>
+      <button data-pick="excel"><i><svg><use href="#i-excel"/></svg></i><span><b>Convert to Excel</b>Turn a photo or PDF into an Excel file you can edit, with real cells and numbers.</span></button>
     </div>
   </section>
 
@@ -281,9 +282,12 @@
 <input id="in-images" type="file" accept="image/*" multiple hidden>
 <input id="in-capture" type="file" accept="image/*" capture="environment" hidden>
 <input id="in-pdf" type="file" accept="application/pdf" hidden>
+<input id="in-merge" type="file" accept="application/pdf" multiple hidden>
 <input id="in-split" type="file" accept="application/pdf" hidden>
 <input id="in-compress" type="file" accept="application/pdf" hidden>
 <input id="in-text" type="file" accept="application/pdf,image/*" multiple hidden>
+<input id="in-word" type="file" accept="application/pdf,image/*" multiple hidden>
+<input id="in-excel" type="file" accept="application/pdf,image/*" multiple hidden>
 
 <template id="row">
   <li>
@@ -331,6 +335,7 @@
       <button class="ico" id="prev" aria-label="Previous page"><svg style="transform: scaleX(-1)"><use href="#i-right"/></svg></button><b></b>
       <button class="ico" id="next" aria-label="Next page"><svg><use href="#i-right"/></svg></button>
       <div class="switch" id="side" aria-label="Side to crop or retake"><button>Front</button><button>Back</button></div>
+      <div class="switch" id="span" aria-label="Pages to read"><button>This page</button><button>All pages</button></div>
     </div>
     <div class="switch" id="looks"><button data-look="basic">Basic</button><button data-look="advance">Advance</button><button data-look="pro">Pro</button></div>
     <div id="inks"><button aria-label="Black"></button><button aria-label="Blue"></button><button aria-label="Red"></button><button aria-label="Green"></button></div>
@@ -352,7 +357,12 @@
     <button data-tool="collage"><svg><use href="#i-collage"/></svg>Collage</button>
     <button data-tool="title"><svg><use href="#i-title"/></svg>Page Title</button>
   </div>
-  <div class="tabs"><button data-tab="image">Image</button><button data-tab="markup">Markup</button><button data-tab="page">Page</button></div>
+  <div class="acts" data-tab="ocr">
+    <button data-tool="extract"><svg><use href="#i-ocr"/></svg>Text Extract</button>
+    <button data-tool="word"><svg><use href="#i-word"/></svg>Convert to Word</button>
+    <button data-tool="excel"><svg><use href="#i-excel"/></svg>Convert to Excel</button>
+  </div>
+  <div class="tabs"><button data-tab="image">Image</button><button data-tab="markup">Markup</button><button data-tab="page">Page</button><button data-tab="ocr">OCR</button></div>
 </dialog>
 
 <dialog id="words" class="small" aria-labelledby="words-title">
@@ -379,7 +389,31 @@
   <div class="row"><button class="btn close">Cancel</button><button class="btn main" id="collage-ok">Create</button></div>
 </dialog>
 
-<!-- ========== PDF Split ও Compress (pdf-tools.js) ========== -->
+<!-- ========== Tool এর ফাইল কোথা থেকে, আর Home এর গোল বাটন বাছা (app.js) ========== -->
+<dialog id="source" aria-labelledby="source-title">
+  <div class="head"><h2 id="source-title"></h2><button class="ico close" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+  <div class="to">
+    <button><i><svg><use href="#i-files"/></svg></i>From this app</button>
+    <button><i><svg><use href="#i-import"/></svg></i><span></span></button>
+  </div>
+  <p></p>
+</dialog>
+
+<dialog id="tuner" class="small" aria-labelledby="tuner-title">
+  <h2 id="tuner-title">Tools in the circle</h2>
+  <p class="tell" role="status"></p>
+  <ul></ul>
+  <div class="row"><button class="btn close">Cancel</button><button class="btn" id="tuner-reset">Reset</button><button class="btn main" id="tuner-ok">Save</button></div>
+</dialog>
+
+<!-- ========== PDF Merge, Split ও Compress (pdf-tools.js) ========== -->
+<dialog id="join" class="small" aria-labelledby="join-title">
+  <h2 id="join-title">PDF Merge</h2>
+  <p>They are merged in the order of the numbers. Tap a file to take it out, and tap it again to put it last.</p>
+  <ul></ul>
+  <div class="row"><button class="btn close">Cancel</button><button class="btn" id="join-more">Add PDF</button><button class="btn main" id="join-ok">Merge</button></div>
+</dialog>
+
 <dialog id="split" class="small" aria-labelledby="split-title">
   <h2 id="split-title">PDF Split</h2>
   <small></small>
@@ -470,6 +504,7 @@
 <script src="camera.js" defer></script>
 <script src="pdf-tools.js" defer></script>
 <script src="text.js" defer></script>
+<script src="convert.js" defer></script>
 <script src="motion.js" defer></script>
 </body>
 </html>

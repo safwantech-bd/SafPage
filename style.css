@@ -50,7 +50,7 @@ main > section > :nth-child(n + 4) { animation-delay: .18s; }
   border: 1px solid var(--edge); border-radius: 20px; background: var(--glass); box-shadow: var(--rise);
 }
 /* ভাসমান স্তর */
-.top, .bar, #chosen, #share, #codes, #ask {
+.top, .bar, #chosen, #share, #source, #codes, #ask {
   border: 1px solid var(--edge); background: var(--float); box-shadow: var(--lift);
   -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
 }
@@ -127,11 +127,13 @@ main > section > :nth-child(n + 4) { animation-delay: .18s; }
 #hub > svg path { stroke: #fff; stroke-width: 1.5; }
 .orb {
   --hole: #20233c; position: absolute; left: 50%; top: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  width: 25cqw; height: 25cqw; margin: -12.5cqw 0 0 -12.5cqw; border-radius: 50%; background: var(--orb); color: #fff; font-size: 12px; font-weight: 600; line-height: 1.2;
+  width: 25cqw; height: 25cqw; margin: -12.5cqw 0 0 -12.5cqw; border-radius: 50%; background: var(--orb); color: #fff; font-size: 12px; font-weight: 600; line-height: 1.2; text-align: center;
   box-shadow: inset 0 1px 1px #ffffff80, inset 0 -8px 14px #ffffff1a, 0 8px 16px #12142b40;
 }
 .orb.core { z-index: 1; width: 32cqw; height: 32cqw; margin: -16cqw 0 0 -16cqw; font-size: 14px; font-weight: 700; transition: transform .25s var(--ease); }
 .orb.core:active { transform: scale(.94); }
+.orb span { max-width: 18cqw; }                                  /* লম্বা নাম দুই লাইনে, যাতে গোলকের ভেতরে থাকে */
+#tune { right: 0; top: 0; z-index: 1; }
 
 /* মাঝের ছোট দৃশ্য: বাঁকা কাগজ → চার কোনা ধরা → সোজা → আলো পড়ে লেখা স্পষ্ট */
 .core svg { width: 17.5cqw; height: 17.5cqw; overflow: visible; color: var(--beam); }
@@ -220,6 +222,7 @@ main > section > :nth-child(n + 4) { animation-delay: .18s; }
 .docs.grid small { font-size: 12.5px; }
 .docs.grid .tick { position: absolute; top: 0; right: 0; margin: 0; }
 .docs.grid .tick[aria-checked=false]::before { background: #ffffffd9; }
+.using .tick { display: none; }                                  /* Tool এর জন্য একটি scan বাছার সময় */
 
 /* Recents: পাশে টানলে আগের card এর উপর পরেরটা উঠে থাক হয় */
 .docs.deck { display: flex; gap: 10px; margin: 0 -12px; padding: 4px 12px 14px; overflow-x: auto; scrollbar-width: none; }
@@ -278,11 +281,12 @@ main > section > :nth-child(n + 4) { animation-delay: .18s; }
 .shot { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; width: 100%; min-height: 0; aspect-ratio: 1 / 1.25; padding: 10px; overflow: hidden; background: var(--fill); cursor: zoom-in; }
 .shot img { max-width: 100%; max-height: 100%; border-radius: 3px; background: #fff; box-shadow: 0 1px 3px #12142b33, 0 6px 16px #12142b24; }
 .shot .no { position: absolute; left: 7px; top: 7px; min-width: 23px; padding: 0 6px; border-radius: 12px; background: #12142bd9; color: #fff; font-size: 13px; font-weight: 700; line-height: 23px; }
-#pages .edit {
-  position: absolute; right: 7px; top: 7px; display: flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 13px 0 10px;
+#pages .edit { right: 7px; top: 7px; }
+#pages .edit, #tune {
+  position: absolute; display: flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 13px 0 10px;
   border-radius: 18px; background: var(--night); color: #fff; font-size: 13px; font-weight: 650; box-shadow: inset 0 1px 0 #ffffff33, 0 3px 10px #12142b40;
 }
-#pages .edit svg { width: 16px; height: 16px; }
+#pages .edit svg, #tune svg { width: 16px; height: 16px; }
 .tools { display: flex; align-items: center; padding: 2px; }
 .tools > div { flex: 2; }
 .tools > div:has(span) { flex: 4.5; }          /* ID Card: সামনে ও পেছনের আলাদা বাটন */
@@ -383,16 +387,16 @@ dialog.full .btn:not(.main) { background: #ffffff26; border-color: #ffffff33; co
 #view .stage { overflow: auto; padding: 12px; align-items: flex-start; }
 #view .stage img { max-width: min(1100px, 100%); max-height: none; }
 .row { display: flex; gap: 8px; justify-content: center; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
-#ask, #share, #codes { --float: #fffffff0; color: var(--ink); }
-#ask::backdrop, #share::backdrop, #codes::backdrop { background: #12142b66; }
+#ask, #share, #source, #codes { --float: #fffffff0; color: var(--ink); }
+#ask::backdrop, #share::backdrop, #source::backdrop, #codes::backdrop { background: #12142b66; }
 #ask { width: min(360px, calc(100vw - 32px)); padding: 20px; border-radius: 26px; }
 #ask p { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 #ask .row { padding: 16px 0 0; }
 #ask .btn { flex: 1; }
 #ask .btn:not(.main) { background: var(--fill); }
 
-#share, #codes { width: min(420px, calc(100vw - 2 * var(--gap))); max-width: none; margin: auto auto var(--low); padding: 8px 16px 16px; border-radius: 30px; }
-#share[open], #codes[open] { animation: rise .22s ease-out; }
+#share, #source, #codes { width: min(420px, calc(100vw - 2 * var(--gap))); max-width: none; margin: auto auto var(--low); padding: 8px 16px 16px; border-radius: 30px; }
+#share[open], #source[open], #codes[open] { animation: rise .22s ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(40px); } }
 #share h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kind { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 14px; }
@@ -400,7 +404,10 @@ dialog.full .btn:not(.main) { background: #ffffff26; border-color: #ffffff33; co
 .to { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
 .to > * { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 0; border-radius: 15px; font-size: 13px; font-weight: 550; }
 .to i { width: 52px; height: 52px; }
-#share p { min-height: 40px; margin-top: 10px; color: var(--soft); font-size: 13.5px; line-height: 1.45; text-align: center; }
+#share p { min-height: 40px; }
+:is(#share, #source) p { margin-top: 10px; color: var(--soft); font-size: 13.5px; line-height: 1.45; text-align: center; }
+#source p:empty { display: none; }
+.to > :disabled { opacity: .45; }
 
 #codes ul { display: grid; gap: 8px; max-height: 60dvh; overflow: auto; }
 #codes li { min-width: 0; padding: 10px 12px 12px; border-radius: 16px; background: var(--fill); }
@@ -451,8 +458,9 @@ dialog.full .btn:not(.main) { background: #ffffff26; border-color: #ffffff33; co
 #edit .switch { background: #ffffff1f; }
 #edit .switch button { color: #d5d8e2; }
 #edit .switch button[aria-pressed=true] { color: var(--ink); }
-#side { margin-left: 8px; }
-#side button { min-width: 62px; }
+#side, #span { margin-left: 8px; }
+#side button, #span button { min-width: 62px; }
+#span button { padding: 0 7px; font-size: 13px; white-space: nowrap; }
 #looks button { min-width: 88px; }
 #inks { display: flex; }
 #inks button { display: grid; place-items: center; width: 44px; height: 44px; }
@@ -481,16 +489,26 @@ dialog.small::backdrop { background: #12142b80; }
 #where { margin-top: 10px; }
 #where button { flex: 1; }
 #pad canvas { display: block; width: 100%; margin-top: 10px; border: 1.5px dashed #12142b66; border-radius: 16px; background: #fff; touch-action: none; cursor: crosshair; }
-:is(#collage, #split) ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; max-height: 44dvh; margin: 10px 0; padding: 2px; overflow: auto; }
-:is(#collage, #split) li button { position: relative; display: block; width: 100%; padding: 4px; border-radius: 12px; background: var(--fill); }
+:is(#collage, #split, #tuner) ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; max-height: 44dvh; margin: 10px 0; padding: 2px; overflow: auto; }
+:is(#collage, #split, #tuner) li button { position: relative; display: block; width: 100%; padding: 4px; border-radius: 12px; background: var(--fill); }
 :is(#collage, #split) li img { width: 100%; aspect-ratio: 1 / 1.25; border-radius: 9px; object-fit: contain; }
-:is(#collage, #split) li b { position: absolute; right: 8px; top: 8px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 2px #82879a; color: #fff; font-size: 13px; line-height: 24px; }
-:is(#collage, #split) li [aria-checked=true] { box-shadow: 0 0 0 2px var(--go); }
-:is(#collage, #split) li [aria-checked=true] b { background: var(--go); box-shadow: none; }
+:is(#collage, #split, #tuner) li b { position: absolute; right: 8px; top: 8px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 2px #82879a; color: #fff; font-size: 13px; line-height: 24px; }
+:is(#collage, #split, #tuner, #join) li [aria-checked=true] { box-shadow: 0 0 0 2px var(--go); }
+:is(#collage, #split, #tuner, #join) li [aria-checked=true] b { background: var(--go); box-shadow: none; }
 #collage .kind { margin: 0; }
 #collage .switch button { min-width: 56px; }
 #split li b { color: var(--soft); }
 #split li [aria-checked=true] b { color: #fff; }
+#tuner ul { max-height: 58dvh; }
+#tuner li { display: grid; }
+#tuner li button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 16px 4px 9px; font-size: 13px; line-height: 1.25; text-align: center; }
+#tuner li svg { width: 28px; height: 28px; }
+#tuner li :disabled { opacity: .45; }
+#join ul { display: grid; gap: 8px; max-height: 50dvh; margin: 10px 0; padding: 2px; overflow: auto; }
+#join li button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 12px; border-radius: 14px; background: var(--fill); text-align: left; }
+#join li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#join li small { white-space: nowrap; }
+#join li b { width: 24px; height: 24px; flex: none; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 2px #82879a; color: #fff; font-size: 13px; line-height: 24px; text-align: center; }
 #split-pages { display: block; width: 100%; margin-top: 10px; padding: 10px 14px; border: 1.5px solid var(--line); border-radius: 16px; outline: 0; background: #fff; color: var(--ink); font: inherit; font-size: 16px; }
 #split-pages:focus { border-color: var(--green); }
 #split .switch button, #compress .switch button { flex: 1; min-width: 0; }
@@ -535,7 +553,7 @@ dialog.small::backdrop { background: #12142b80; }
   .add .btn { flex: 0 0 auto; }
   .bar { width: 440px; margin: 0 auto; }
   #chosen { width: 440px; margin: 0 auto; }
-  #share, #codes { margin: auto; }
+  #share, #source, #codes { margin: auto; }
 }
 
 @media (min-width: 900px) {
