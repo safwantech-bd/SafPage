@@ -80,7 +80,7 @@ main > section > :nth-child(n + 4) { animation-delay: .18s; }
   position: sticky; top: calc(8px + env(safe-area-inset-top)); z-index: 3; display: flex; align-items: center; gap: 4px;
   height: 50px; margin-bottom: 12px; padding: 0 4px; border-radius: 25px;
 }
-.logo { height: 32px; margin-left: 10px; }
+.logo { height: 27px; margin-left: 10px; }
 .search { flex: 1; display: flex; align-items: center; gap: 10px; height: 100%; padding: 0 12px; border-radius: 25px; color: var(--soft); cursor: text; }
 .search svg { width: 20px; height: 20px; }
 .search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font: inherit; font-size: 16px; color: var(--ink); }
@@ -152,15 +152,15 @@ main > section > :nth-child(n + 4) { animation-delay: .18s; }
 .chips { display: flex; gap: 8px; justify-content: center; }
 .chips .btn { font-size: 14px; }
 
-/* ---------- শুরুর logo: কোনাগুলো ধরে, আলো নামে, তারপর পর্দা গুটিয়ে hub এর Scan বাটনে মেশে ---------- */
+/* ---------- শুরুর logo: পাতা আসে, আলো নামে, তারপর পর্দা গুটিয়ে hub এর Scan বাটনে মেশে ---------- */
 #splash {
   position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: var(--night); color: #fff; --x: 50%; --y: 50%;
   animation: shut .6s .95s cubic-bezier(.7, 0, .2, 1) forwards;
 }
 #splash svg, #splash i { grid-area: 1 / 1; width: 132px; height: 132px; }
 #splash svg { animation: gone .2s .9s forwards; }
-#splash use { color: var(--green); transform-origin: 50% 50%; animation: snap .55s cubic-bezier(.2, 1.5, .4, 1) backwards; }
-#splash path { fill: #fff; animation: draw .45s .35s linear backwards; }
+#splash g { transform-origin: 50% 50%; animation: snap .55s cubic-bezier(.2, 1.5, .4, 1) backwards; }
+#splash .s-mark { fill: #fff; animation: draw .45s .35s linear backwards; }
 #splash i { height: 3px; border-radius: 2px; background: var(--beam); box-shadow: 0 0 18px 2px var(--beam); opacity: 0; animation: pass .45s .35s linear; }
 @keyframes snap { from { opacity: 0; transform: scale(1.7); } }
 @keyframes draw { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
@@ -251,7 +251,7 @@ main > section > :nth-child(n + 4) { animation-delay: .18s; }
 .panel dt { color: var(--soft); font-size: 13px; }
 .panel dd { font-size: 18px; font-weight: 700; white-space: nowrap; }
 .credit { padding: 22px 0 6px; color: var(--soft); font-size: 13px; text-align: center; }
-.credit img { height: 52px; margin: 0 auto 14px; }
+.credit img { height: 44px; margin: 0 auto 14px; }
 .credit .maker { height: 20px; margin: 6px auto 10px; }
 
 /* ---------- একটি scan ---------- */
@@ -570,7 +570,7 @@ dialog.small::backdrop { background: #12142b80; }
   #nav a { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; height: 44px; padding: 0 14px; border-radius: 22px; font-size: 15px; }
   #nav a:not([aria-current]):hover { background: var(--fill); }
   #nav .brand { display: block; height: 123px; padding: 4px 12px 0; }   /* উচ্চতা বদলালে #nav::before এর top ও */
-  #nav .brand img { height: 48px; }
+  #nav .brand img { height: 37px; }
   #nav .brand small { display: flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--soft); font-size: 12px; }
   #nav .brand small img { height: 13px; }
   #nav .note { display: flex; gap: 8px; margin-top: auto; padding: 10px 12px; border-radius: 16px; background: var(--fill); color: var(--soft); font-size: 13px; line-height: 1.45; }

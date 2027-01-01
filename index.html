@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#e9ebee">
 <meta name="author" content="Safwan Tech">
-<title>Safwan Scan</title>
+<title>SafPage</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="logo.svg">
-<link rel="apple-touch-icon" href="logo-focus.png">
+<link rel="apple-touch-icon" href="logo-512.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-at="home">
@@ -75,14 +75,14 @@
 
 <!-- app খোলার সময় logo; এক session এ একবার, শুধু Home এ -->
 <div id="splash" aria-hidden="true">
-  <svg viewBox="0 0 100 100"><use href="#i-focus"/><path d="M47.61 54.33A13.57 13.57 0 0 1 47.61 27.2L47.61 35.86A4.9 4.9 0 0 0 47.61 45.67ZM47.38 27.2H63.45V35.86H47.38ZM47.38 45.67H52.62V54.33H47.38ZM52.39 45.67A13.57 13.57 0 0 1 52.39 72.8L52.39 64.14A4.9 4.9 0 0 0 52.39 54.33ZM35.41 64.14H52.62V72.8H35.41Z"/></svg><i></i>
+  <svg viewBox="0 0 100 100"><g><path fill="#00A884" d="M32.5 17H57.5L75 34.5V75.5A7.5 7.5 0 0 1 67.5 83H32.5A7.5 7.5 0 0 1 25 75.5V24.5A7.5 7.5 0 0 1 32.5 17Z"/><path fill="#9FE5D2" d="M57.5 17L75 34.5H63.5A6 6 0 0 1 57.5 28.5Z"/></g><path class="s-mark" transform="translate(50 54.5) scale(.8) translate(-50 -50)" d="M47.61 54.33A13.57 13.57 0 0 1 47.61 27.2L47.61 35.86A4.9 4.9 0 0 0 47.61 45.67ZM47.38 27.2H63.45V35.86H47.38ZM47.38 45.67H52.62V54.33H47.38ZM52.39 45.67A13.57 13.57 0 0 1 52.39 72.8L52.39 64.14A4.9 4.9 0 0 0 52.39 54.33ZM35.41 64.14H52.62V72.8H35.41Z"/></svg><i></i>
 </div>
 <script>
   try { if (sessionStorage.opened || !/^(#home)?$/.test(location.hash)) document.getElementById('splash').remove(); sessionStorage.opened = 1; } catch {}
 </script>
 
 <nav id="nav" aria-label="Menu">
-  <div class="brand"><img src="safwan-scan.svg" alt="Safwan Scan"><small>by <img src="safwan-tech.svg" alt="Safwan Tech"></small></div>
+  <div class="brand"><img src="safpage.svg" alt="SafPage"><small>by <img src="safwan-tech.svg" alt="Safwan Tech"></small></div>
   <a href="#home"><svg><use href="#i-home"/></svg>Home</a>
   <a href="#files"><svg><use href="#i-files"/></svg>Files</a>
   <a href="#tools"><svg><use href="#i-tools"/></svg>Tools</a>
@@ -94,7 +94,7 @@
   <!-- ========== Home ========== -->
   <section data-page="home">
     <div class="top">
-      <img class="logo" src="safwan-scan.svg" alt="Safwan Scan">
+      <img class="logo" src="safpage.svg" alt="SafPage">
       <a class="search" href="#files/find"><svg><use href="#i-search"/></svg>Search scans</a>
     </div>
 
@@ -210,7 +210,7 @@
       </ol>
       <p>On your phone, tap “Install App” on the Home page to use it like an app. After the first visit it also works without internet.</p>
     </div>
-    <div class="credit"><img src="safwan-scan.svg" alt="Safwan Scan"><p>Made by</p><img class="maker" src="safwan-tech.svg" alt="Safwan Tech"><p>© 2026 Safwan Tech</p></div>
+    <div class="credit"><img src="safpage.svg" alt="SafPage"><p>Made by</p><img class="maker" src="safwan-tech.svg" alt="Safwan Tech"><p>© 2026 Safwan Tech</p></div>
   </section>
 
   <!-- ========== একটি scan ========== -->
