@@ -216,6 +216,7 @@ const TextTool = (() => {
       const best = seen.filter(inside).map(([, l]) => ({ ...l, text: textOf(l.words) })).filter(l => /[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}.,/-]{2,}[\p{L}\p{M}\p{N}]/u.test(l.text)).sort((a, b) => share(b) - share(a))[0];
       if (best) cell.lines.push(best);
     }
+    await loneDigits(own, pages, full, read);
     for (const { cell } of full) cell.lines.sort((a, b) => a.box.y0 - b.box.y0);
     for (const { cell } of full) if (cell.lines.length === 1 && cell.lines[0].text === 'l') cell.lines[0].text = '1';       // একা 1 কে engine l পড়ে
     if (full.filter(({ cell }) => cell.lines.some(l => /[\u0980-\u09ff]/.test(l.text))).length < full.length / 2) return;
@@ -224,6 +225,52 @@ const TextTool = (() => {
         .map(l => (l.words.length ? { ...l, text: textOf(l.words) } : l)).filter(l => l.words.length && l.text);
       if (cell.lines.length === 1) cell.lines[0].text = { '>': '১', 8: '৪', 0: '০' }[cell.lines[0].text] || cell.lines[0].text;     // ঘরে একটিমাত্র অঙ্ক থাকলে এমন ভুল হয়
     }
+  }
+  // এক থেকে তিন অঙ্কের ঘর (ক্রমিক ২।, সন্তানের সংখ্যা): একা পড়লে engine চিহ্ন ভাবে (১ কে >, ৯ কে », ০ কে [9)), কিন্তু একই কলামের ঘরগুলো পাশাপাশি জুড়ে এক লাইনে দিলে সংখ্যা চেনে।
+  // কোন অঙ্ক কোন ঘরের তা গুনে মেলানো: যত টুকরা কালি তত অঙ্ক না এলে ফল বাদ, আর দলটি দুই ভাগ করে আবার। একা ঘর তিনবার পাশাপাশি
+  async function loneDigits(own, pages, full, read) {
+    const few = full.map(({ cell, spot }) => ({ cell, spot, n: pieces(pages[0], spot) })).filter(({ cell, n }) => n < 4 && !cell.lines.some(l => /[\u0964\u0985-\u09b9\u09ce\u09dc-\u09df]/.test(l.text)));      // অক্ষর বা দাঁড়ি (৪।) থাকলে নয়
+    const tall = few.map(f => f.spot.height).sort((a, b) => a - b)[few.length >> 1], fit = few.filter(({ spot }) => spot.height > 0.45 * tall && spot.height < 1.8 * tall);      // ড্যাশ ও দাগের টুকরা, আর একাধিক লাইন বাদ
+    let groups = [...new Set(fit.map(f => f.cell.c))].flatMap(c => halves(fit.filter(f => f.cell.c === c).sort((a, b) => a.cell.r - b.cell.r), 8));
+    while (groups.length) {
+      const sets = groups.map(g => (g.length > 2 ? g : [...g, ...g, ...g])), found = await read('7', sets.flatMap(g => pages.map(page => strip(own, page, g)))), next = [];
+      groups.forEach((g, i) => {
+        const want = sets[i].reduce((t, f) => t + f.n, 0), size = g.reduce((t, f) => t + f.n, 0);
+        const texts = found.slice(i * pages.length, (i + 1) * pages.length).flat().map(lines => tidy(lines.flatMap(l => l.words.map(w => w.text)).join(''))).filter(t => t.length === want && /^([০-৯।]+|\d+)$/.test(t));
+        let from = 0;
+        const values = g.map(f => {
+          const votes = {};
+          for (const t of texts) for (let k = from; k < want; k += size) { const v = t.slice(k, k + f.n); votes[v] = (votes[v] || 0) + 1; }
+          from += f.n;
+          const [best, second] = Object.entries(votes).sort((a, b) => b[1] - a[1]);
+          if (!best || best[1] <= (second?.[1] || 0)) return null;
+          const had = f.cell.lines.map(l => l.text).join(''), bangla = /^[০-৯]+$/.test(had), english = /^\d+$/.test(best[0]);
+          return bangla && english || (bangla || english && /^\d+$/.test(had)) && best[1] < 2 ? null : best[0];      // আগে পড়া বাংলা সংখ্যা English এ বদলায় না, একই ভাষায় বদলাতে দুটি উত্তর লাগে
+        });
+        if (!texts.length) { if (g.length > 1) next.push(...halves(g, Math.ceil(g.length / 2))); return; }
+        g.forEach(({ cell, spot: { x, y, width, height } }, j) => {
+          const box = { x0: x, y0: y, x1: x + width, y1: y + height }, text = values[j];
+          if (text) cell.lines = [{ box, words: [{ text, confidence: 95, bbox: box }], gap: false, text }];
+        });
+      });
+      groups = next;
+    }
+  }
+  const halves = (list, most) => (list.length > most ? [...halves(list.slice(0, Math.ceil(list.length / 2)), most), ...halves(list.slice(Math.ceil(list.length / 2)), most)] : list.length ? [list] : []);
+  function pieces({ data, cols }, { x, y, width, height }) {     // পাশাপাশি কয়টি আলাদা কালির টুকরা
+    let n = 0, wide = 0;
+    for (let i = x; i <= x + width; i++) {
+      let dark = 0;
+      if (i < x + width) for (let j = y; j < y + height; j++) if (data[j * cols + i] < 150) dark++;
+      if (dark) wide++; else { if (wide > 2) n++; wide = 0; }
+    }
+    return n;
+  }
+  function strip(own, page, list) {                              // ঘরের লেখাগুলো এক লাইনে, নিচ মিলিয়ে
+    const high = Math.max(...list.map(f => f.spot.height)), pic = own(new cv.Mat(high + 32, 32 + list.reduce((t, f) => t + f.spot.width + high, 0), cv.CV_8U, new cv.Scalar(255)));
+    let x = 16;
+    for (const { spot } of list) { own(page.roi(spot)).copyTo(own(pic.roi(new cv.Rect(x, 16 + high - spot.height, spot.width, spot.height)))); x += spot.width + high; }
+    return pic;
   }
   // জায়গাটির যেটুকুতে লেখা আছে, কিছু না থাকলে null। চারপাশের ফাঁকা সহ পড়লে engine ফাঁকাতেও অক্ষর দেখে
   function tight({ data, cols, rows }, { x, y, width, height }) {
