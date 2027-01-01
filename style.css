@@ -180,10 +180,11 @@ h2.group::after { content: ""; flex: 1; height: 1px; background: #12142b40; box-
 .chips .btn { flex: 1; }
 
 /* ---------- শুরু: ঢাকনা উঠে যায়, নিচে অন্ধকার কাচ, আলোর বার নেমে পুরো পেজ বের করে ---------- */
-#splash { position: fixed; inset: 0; z-index: 30; overflow: hidden; perspective: 165vh; cursor: pointer; }
+#splash { position: fixed; inset: 0; z-index: 30; overflow: hidden; perspective: 165vh; cursor: pointer; animation: gone 0s 2.15s forwards; }   /* gone: JS না এলেও ঢাকনা যেন চাপ আটকে না রাখে */
 .dark { position: absolute; inset: 0; background: #0b0e10f5; animation: scan .95s 1.2s linear forwards; }
 .dark::before { content: ""; position: absolute; inset: 0 0 auto; height: 24px; background: linear-gradient(#3a4044, #1b1f22 28%, #fff 28% 66%, #1b1f22 66%, #3a4044); }
 .dark::after { content: ""; position: absolute; inset: -150px 0 auto; height: 330px; background: linear-gradient(#0000, #1fe0b326 24%, #d9fff4cc 46%, #1fe0b359 53%, #0000); opacity: 0; animation: glow .2s 1.05s forwards; }
+@keyframes gone { to { visibility: hidden; } }
 @keyframes scan { to { transform: translateY(calc(100% + 170px)); } }
 @keyframes glow { to { opacity: 1; } }
 .lid {

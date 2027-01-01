@@ -47,7 +47,8 @@
   // ---------- শুরু: ঢাকনা ওঠে, আলো পুরো পাতা পার হয়, তারপর কাচের আলো চলে; চাপ দিলে বাকিটা বাদ ----------
   const ready = () => { splash.remove(); paintLcd(); };
   if (splash) {
-    splash.onanimationend = e => { if (e.animationName === 'scan') ready(); };
+    // animationend নয়: ধীর ফোনে এই ফাইল আসার আগেই আলো শেষ হয়, তখন সেই সংকেত আর আসে না। finished আগে শেষ হলেও জানায়
+    Promise.all(splash.getAnimations({ subtree: true }).map(a => a.finished)).then(ready, () => {});
     splash.onclick = () => { document.documentElement.classList.remove('boot'); ready(); pass(); };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) ready();
   }
