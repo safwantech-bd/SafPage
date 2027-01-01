@@ -2,7 +2,7 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const icon = name => `<svg><use href="#i-${name}"/></svg>`;
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const A4_LONG = 841.89;                    // pt
+const A4_LONG = 841.89, LEGAL_LONG = 1008;  // pt
 const LOAD_LONG = 3000;                    // PDF page ও বড় ছবি এই মাপে নেওয়া হয় (px)
 
 const loadScript = src => new Promise((done, fail) => {
@@ -97,7 +97,7 @@ async function readFile(d, f, files) {
     } else {
       if (files.length > 1) say(`Processing page ${files.indexOf(f) + 1} of ${files.length}`);
       else say('Processing page…');
-      if (!await addPage(d, await imageToCanvas(f), A4_LONG, f.quad)) troubles.push(NO_EDGE);
+      if (!await addPage(d, await imageToCanvas(f), 0, f.quad)) troubles.push(files.length > 1 ? NO_EDGES : NO_EDGE);
     }
   } catch (e) { cannotOpen(f, e); }
 }
@@ -107,6 +107,7 @@ function editNew(d, id) {
   if (page && !running && !$('dialog[open]')) Edit.open(page);
 }
 const BLURRY = 'The photo is blurry, so the text will not be clear. Hold the phone still and take it again once the text looks sharp.';
+const NO_EDGES = 'On some pages the paper edges were not found, so the full image was kept. Pages to look at are marked “Check crop”.';
 const NO_EDGE = 'The paper edges were not found, so the full image was kept. Tap “Crop” to adjust it by hand.';
 function cannotOpen(f, e) {
   console.error(e);
@@ -128,9 +129,9 @@ async function* pdfPages(file) {
   await pdf.destroy();
 }
 
-// quad: live camera তোলার সময়ই কোনা পেলে সেটা, না হলে fix() নিজে খোঁজে
+// longPt: PDF এর page এর মাপ, ছবি হলে ০ (photo: তখন fix() কাগজ দেখে ঠিক করে)। quad: live camera তোলার সময়ই কোনা পেলে সেটা, না হলে fix() নিজে খোঁজে
 async function addPage(d, canvas, longPt, quad = null) {
-  const page = { id: newId(), card: false, longPt, parts: [{ src: await toJpeg(canvas, 0.92), quad, rot: 0 }] };
+  const page = { id: newId(), card: false, look: firstLook, photo: !longPt, longPt, parts: [{ src: await toJpeg(canvas, 0.92), quad, rot: 0 }] };
   const found = await fix(page, canvas);
   await keep(d, page);
   return found;
@@ -165,20 +166,35 @@ async function fix(page, canvas) {
   let all = true;
   for (const part of page.parts) {
     const from = canvas || await imageToCanvas(part.src);
-    const { image, quad, found, blurry } = make(from.getContext('2d').getImageData(0, 0, from.width, from.height), asQuad(part.quad), part.rot, lookOf(page));
+    const fresh = !part.quad, { image, quad, found, unsure, blurry } = make(from.getContext('2d').getImageData(0, 0, from.width, from.height), asQuad(part.quad), part.rot, lookOf(page));
     const [c, x] = canvasOf(image.width, image.height);
     x.putImageData(image, 0, 0);
     part.quad = quad;
+    if (fresh) part.unsure = unsure;                            // কিনারা না পেলে page এ "Check crop"; হাতে ঠিক করলে যায়
     all = all && found;
     if (blurry) troubles.push(BLURRY);
     done.push(c);
   }
   const c = page.card ? layCards(done, page.parts) : done[0];
   Object.assign(page, { w: c.width, h: c.height });
+  if (page.photo) page.longPt = Math.abs(Math.max(c.width, c.height) / Math.min(c.width, c.height) / Scan.LEGAL - 1) < 0.002 ? LEGAL_LONG : A4_LONG;
   await seal(page, c);
   return all;
 }
 const lookOf = page => page.look || (page.card ? 'basic' : 'pro');
+
+// নতুন page এর Filter, Me পেজে বাছা; শুধু এই device এ
+let firstLook = 'pro';
+try { firstLook = localStorage.getItem('look') || firstLook; } catch (e) { console.warn(e); }
+const paintLook = () => $$('#first-look button').forEach(b => b.setAttribute('aria-pressed', b.dataset.look === firstLook));
+$$('#first-look button').forEach(b => {
+  b.onclick = () => {
+    firstLook = b.dataset.look;
+    paintLook();
+    try { localStorage.setItem('look', firstLook); } catch (e) { console.warn(e); }
+  };
+});
+paintLook();
 
 // পরিষ্কার page (c, না দিলে আগেরটা) এর ওপর marks (edit.js) বসিয়ে শেষ ছবি out। Marks থাকলে পরিষ্কারটাও base এ থাকে, যাতে পরে সরানো যায়
 async function seal(page, c) {
@@ -286,7 +302,7 @@ function open(d) {
 
 async function showDoc(d) {
   if (doc === d) return;
-  doc = null;
+  doc = picking = null;
   $('#pages').replaceChildren();
   $('#name').value = d.name;
   $('[data-page=doc] .top a').href = filesOf(d.folder);
@@ -302,19 +318,46 @@ async function showDoc(d) {
 
 function refresh() {
   paintGhost();
-  pages.forEach((p, i) => { cardOf(p).querySelector('.no').textContent = i + 1; });
-  $('#meta').textContent = `${date.format(doc.time)} · ${count(pages.length, 'page')} · ${mb(doc.bytes)}`;
+  const list = wanted();
+  pages.forEach((p, i) => {
+    const li = cardOf(p), shot = li.querySelector('.shot'), on = !!picking && list.includes(p);
+    li.querySelector('.no').textContent = i + 1;
+    li.querySelector('.check').hidden = !p.parts.some(x => x.unsure);
+    li.classList.toggle('on', on);
+    shot.setAttribute('aria-label', picking ? `Page ${i + 1}` : 'View larger');
+    if (picking) { shot.setAttribute('role', 'checkbox'); shot.setAttribute('aria-checked', on); }
+    else { shot.removeAttribute('role'); shot.removeAttribute('aria-checked'); }
+  });
+  $('[data-page=doc]').classList.toggle('picking', !!picking);
+  $('#few').hidden = $('#reorder').hidden = !!picking || pages.length < 2;
+  $('#few-all').hidden = $('#few-del').hidden = $('#few-x').hidden = !picking;
+  $('#meta').textContent = picking ? `${list.length} of ${count(pages.length, 'page')} selected` : `${date.format(doc.time)} · ${count(pages.length, 'page')} · ${mb(doc.bytes)}`;
   $('#save span').textContent = 'PDF Download';
-  $$('[data-page=doc] .bar .btn').forEach(b => { b.disabled = !pages.length; });
+  $$('[data-page=doc] .bar .btn, #print, #few-del').forEach(b => { b.disabled = !list.length; });
 }
 const mb = bytes => (bytes / 1048576).toFixed(1) + ' MB';
 const cardOf = page => document.getElementById('p-' + page.id);
 
+// ---------- কয়েকটি page বাছা ----------
+// চালু থাকলে নিচের JPG, Share, PDF Download আর Print শুধু বাছা page এ চলে
+let picking = null;                        // বাছা page এর id গুলো, চালু না থাকলে null
+const wanted = () => (picking ? pages.filter(p => picking.has(p.id)) : pages);
+function pick(list) { picking = list && new Set(list); refresh(); }
+$('#few').onclick = () => pick([]);
+$('#few-x').onclick = () => pick(null);
+$('#few-all').onclick = () => pick(wanted().length < pages.length ? pages.map(p => p.id) : []);
+$('#few-del').onclick = () => dropPages(wanted());
+function wantedName() {
+  const list = wanted(), nos = list.map(p => pages.indexOf(p) + 1).join(', ');
+  return list.length === pages.length ? doc.name : `${doc.name} (${nos.length > 20 ? count(list.length, 'page') : (list.length > 1 ? 'pages ' : 'page ') + nos})`;
+}
+
 function makeCard(page) {
   const li = $('#card').content.firstElementChild.cloneNode(true), tools = li.querySelector('.tools');
   li.id = 'p-' + page.id;
-  li.querySelector('.shot').onclick = () => openView(page);
+  li.querySelector('.shot').onclick = () => (picking ? pick(picking.has(page.id) ? [...picking].filter(id => id !== page.id) : [...picking, page.id]) : openView(page));
   li.querySelector('.edit').onclick = () => Edit.open(page);
+  li.querySelector('.check').onclick = () => openCrop(page, page.parts.find(x => x.unsure));
   const tool = (name, text, act, box) => {
     const b = document.createElement('button');
     b.innerHTML = icon(name) + text;
@@ -330,7 +373,7 @@ function makeCard(page) {
     tool('turn', 'Rotate', () => redo(page, part, { rot: (part.rot + 1) % 4 }), box);
     rows.append(box);
   });
-  tool('trash', 'Delete', () => dropPage(page), tools);
+  tool('trash', 'Delete', () => dropPages([page]), tools);
   showImage(li.querySelector('img'), page.out);
   return li;
 }
@@ -377,22 +420,98 @@ async function swap(file) {
   let src;
   try { src = await toJpeg(await imageToCanvas(file), 0.92); }
   catch (e) { return job(() => cannotOpen(file, e)); }
-  await redo(page, page.parts[i], { src, quad: file.quad || null, rot: 0 });
+  await redo(page, page.parts[i], { src, quad: file.quad || null, rot: 0, unsure: false });
   Edit.open(page);
 }
 
-async function dropPage(page) {
+async function dropPages(list) {
   if (running) return;
-  if (pages.length === 1) return dropDocs([doc], 'This is the last page. Delete the whole scan?');
-  if (!await ask('Delete this page?')) return;
+  const ids = list.map(p => p.id), many = list.length > 1;
+  if (list.length === pages.length) return dropDocs([doc], `${many ? 'You selected every page' : 'This is the last page'}. Delete the whole scan?`);
+  if (!await ask(`Delete ${many ? count(list.length, 'page') : 'this page'}?`)) return;
   const d = doc;
-  pages = pages.filter(p => p !== page);
-  cardOf(page).remove();
-  d.pages = d.pages.filter(id => id !== page.id);
-  d.bytes -= page.bytes;
-  job(() => touch(d, pages[0], () => Store.dropPage(d, page.id)));
-  refresh();
+  pages = pages.filter(p => !list.includes(p));
+  list.forEach(p => cardOf(p).remove());
+  d.pages = d.pages.filter(id => !ids.includes(id));
+  d.bytes -= list.reduce((t, p) => t + p.bytes, 0);
+  job(() => touch(d, pages[0], () => Store.dropPages(d, ids)));
+  pick(null);
 }
+
+// ---------- Page আগে-পরে সরানো (#order) ----------
+// টেনে, অথবা একটিতে চাপ দিয়ে তারপর যেখানে যাবে সেখানে চাপ (keyboard ও লম্বা scan এর জন্য)। ক্রম তালিকার li থেকেই নেওয়া হয়
+const rack = $('#order ul'), placeOf = li => [...rack.children].indexOf(li);
+let held = null, drag = null;              // held: চাপ দিয়ে বাছা li; drag: { li, on, … } টানার সময়
+function paintOrder() {
+  [...rack.children].forEach((li, i) => {
+    const b = li.firstChild;
+    b.querySelector('b').textContent = i + 1;
+    b.setAttribute('aria-label', `Page ${i + 1}`);
+    b.setAttribute('aria-pressed', li === held);
+  });
+  $('#order p').textContent = held ? `Now tap where page ${placeOf(held) + 1} should go.` : `${isPhone ? 'Hold a page and drag it' : 'Drag a page'} to its new place. Or tap a page, then tap where it should go.`;
+}
+function place(li, to) {                   // li বসে to এর জায়গায়, মাঝেরগুলো এক ঘর সরে
+  to[placeOf(li) < placeOf(to) ? 'after' : 'before'](li);
+  paintOrder();
+}
+$('#reorder').onclick = () => {
+  if (running) return;
+  held = null;
+  rack.replaceChildren(...pages.map(p => {
+    const li = document.createElement('li');
+    li.innerHTML = '<button><img alt="" draggable="false"><b></b></button>';
+    li.dataset.id = p.id;
+    showImage(li.querySelector('img'), p.out);
+    li.firstChild.onclick = () => {
+      const from = held;
+      held = from ? null : li;
+      if (from && from !== li) place(from, li); else paintOrder();
+    };
+    return li;
+  }));
+  paintOrder();
+  $('#order').showModal();
+};
+$('#order').onclose = () => { dropDrag(); $$('#order img').forEach(i => URL.revokeObjectURL(i.src)); };
+$('#order-ok').onclick = () => {
+  const list = [...rack.children].map(li => pages.find(p => p.id === li.dataset.id)), d = doc;
+  $('#order').close();
+  if (running || list.every((p, i) => p === pages[i])) return;
+  pages = list;
+  d.pages = list.map(p => p.id);
+  $('#pages').append(...list.map(cardOf));
+  refresh();
+  job(() => touch(d, pages[0], () => Store.save(d)));
+};
+function dropDrag() {
+  clearTimeout(drag?.wait);
+  if (drag?.on) { drag.li.classList.remove('held'); drag.li.style.translate = ''; }
+  drag = null;
+}
+rack.onpointerdown = e => {
+  const li = e.target.closest('li');
+  if (!li || e.button || drag) return;
+  drag = { li, x: e.clientX, y: e.clientY, left: li.offsetLeft, top: li.offsetTop - rack.scrollTop, on: false };
+  const mine = drag;
+  drag.start = () => { if (drag !== mine) return; held = null; drag.on = true; li.classList.add('held'); rack.setPointerCapture(e.pointerId); paintOrder(); };
+  if (e.pointerType !== 'mouse') drag.wait = setTimeout(drag.start, 220);      // আঙুলে একটু ধরে রাখলে তবেই টানা, নইলে তালিকা scroll হয়
+};
+rack.onpointermove = e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.on) {
+    if (Math.hypot(dx, dy) < 6) return;
+    if (e.pointerType !== 'mouse') return dropDrag();
+    drag.start();
+  }
+  const to = document.elementFromPoint(e.clientX, e.clientY)?.closest('#order li'), { li } = drag;
+  if (to && to !== li) place(li, to);
+  li.style.translate = `${dx - li.offsetLeft + drag.left}px ${dy - li.offsetTop + rack.scrollTop + drag.top}px`;
+};
+rack.onpointerup = rack.onpointercancel = dropDrag;
+rack.addEventListener('touchmove', e => { if (drag?.on) e.preventDefault(); }, { passive: false });
+rack.oncontextmenu = e => e.preventDefault();      // ফোনে ছবি ধরে রাখলে যে তালিকা আসে
 
 async function dropDocs(list, question) {
   if (running || !await ask(question)) return;
@@ -425,13 +544,16 @@ $('#del-doc').onclick = () => doc && dropDocs([doc], `Delete “${doc.name}”? 
 
 // ---------- download ও share এর ফাইল ----------
 const fileName = name => name.replace(/[\\/:*?"<>|]/g, '-');    // এই চিহ্নগুলো ফাইলের নামে চলে না
-async function pdfFile(pages, name) {
-  const list = await Promise.all(pages.map(async ({ out, w, h, longPt }) => {
-    const k = longPt / Math.max(w, h);
-    return { jpg: new Uint8Array(await out.arrayBuffer()), w, h, pw: w * k, ph: h * k };
-  }));
+async function pdfFile(pages, name, level = null) {           // level: Share এর ছোট মাপ (PdfTools.slim)। B&W page এমনিতেই ছোট
+  const list = [];
+  for (const p of pages) {                                      // একটার পর একটা, নইলে বড় scan এর সব ছবি একসাথে memory তে খোলে
+    const ink = isInk(p), { out, w, h } = level === null || ink ? p : await PdfTools.slim(p, level), k = p.longPt / Math.max(w, h);
+    list.push({ jpg: new Uint8Array(await out.arrayBuffer()), bits: ink ? await oneBit((await imageToCanvas(out)).getContext('2d').getImageData(0, 0, w, h)) : null, w, h, pw: w * k, ph: h * k });
+  }
   return new File([buildPdf(list)], fileName(name) + '.pdf', { type: 'application/pdf' });
 }
+// B&W page এ শুধু কালো ও সাদা আছে কি না: রঙিন সই, লেখা বা হালকা watermark বসালে থাকে না
+const isInk = p => lookOf(p) === 'bw' && !(p.marks || []).some(m => m.t === 'water' || (m.t !== 'erase' && m.color !== Edit.BLACK));
 const jpgFiles = (blobs, name) => blobs.map((b, i) =>
   new File([b], fileName(name) + (blobs.length > 1 ? ` - ${i + 1}.jpg` : '.jpg'), { type: 'image/jpeg' }));
 
@@ -441,8 +563,38 @@ async function save(files) {
     await new Promise(r => setTimeout(r, 400));                 // একসাথে অনেকগুলো দিলে browser কিছু বাদ দেয়
   }
 }
-$('#save').onclick = async () => { if (!running) save([await pdfFile(pages, doc.name)]); };
-$('#save-jpg').onclick = () => { if (!running) save(jpgFiles(pages.map(p => p.out), doc.name)); };
+$('#save').onclick = async () => { if (!running) save([await pdfFile(wanted(), wantedName())]); };
+$('#save-jpg').onclick = () => { if (!running) save(jpgFiles(wanted().map(p => p.out), wantedName())); };
+
+// ---------- print ----------
+// Page এর ছবিগুলোই ছাপা হয় (style.css এর @media print), PDF নয়: ফোনের browser PDF ছাপাতে পারে না
+$('#print').onclick = async () => {
+  const list = wanted();
+  if (running || !list.length) return;
+  const wide = list[0].w > list[0].h, sheets = [];
+  say('Preparing to print…');
+  for (const p of list) {
+    let blob = p.out;
+    if ((p.w > p.h) !== wide) {                                 // কাগজ সব এক দিকে থাকে, তাই অন্য দিকের page ঘুরিয়ে বসে
+      const image = await imageToCanvas(blob), [c, x] = canvasOf(image.height, image.width);
+      x.rotate(Math.PI / 2);
+      x.drawImage(image, 0, -image.height);
+      blob = await toJpeg(c, 0.92);
+    }
+    const img = new Image();
+    showImage(img, blob);
+    await img.decode();
+    sheets.push(img);
+  }
+  clearPrint();
+  $('#sheets').classList.toggle('wide', wide);
+  $('#sheets').append(...sheets);
+  say('');
+  print();
+};
+function clearPrint() {                    // ছাপার জানালা বন্ধ হলেই নয়: Android এ তখনও পাতা তৈরি হতে পারে। তাই এই scan থেকে বেরোলে
+  $$('#sheets img').forEach(i => { URL.revokeObjectURL(i.src); i.remove(); });
+}
 
 // ---------- share ----------
 // কোনো website নিজে WhatsApp বা Gmail এ ফাইল বসাতে পারে না। তাই ফোনে ফাইলসহ ফোনের share তালিকা খোলে,
@@ -453,12 +605,13 @@ const SITES = {
   email: () => 'https://mail.google.com/mail/?view=cm&fs=1&su=' + encodeURIComponent($('#share-name').textContent),
 };
 const MAX_FILES = 10, MAX_BYTES = 50 * 1048576;                 // browser একবারে এর বেশি share করতে দেয় না
-let sharing = [], asJpg = false, ready = [];
+let sharing = [], asJpg = false, slimmer = 0, ready = [];
+const SIZES = [null, 1, 0];                                     // Original, Medium, Small → pdf-tools.js এর LEVELS
 
 function openShare(list) {
   if (running) return;
   sharing = list;
-  $('#share .switch').hidden = false;
+  $('#share-kind').hidden = false;
   $('#share-name').textContent = list.length > 1 ? `${list[0].name} and ${list.length - 1} more` : list[0].name;
   $('#share').showModal();
   pack(false);
@@ -466,24 +619,27 @@ function openShare(list) {
 // তৈরি PDF (pdf-tools.js) সরাসরি share sheet এ; note: মাপের জায়গায় অন্য কিছু দেখাতে
 function shareFiles(files, title, note) {
   sharing = files;
-  $('#share .switch').hidden = true;
+  $('#share-kind').hidden = $('#share-size').hidden = true;
   $('#share-name').textContent = title;
   $('#share').showModal();
   offer(files, 'Select fewer pages', note);
 }
-async function pack(jpg) {
+async function pack(jpg, size = 0) {
   const list = sharing, small = $('#share small'), files = [];
   asJpg = jpg;
-  $$('#share .switch button').forEach((b, i) => b.setAttribute('aria-pressed', !!i === jpg));
+  slimmer = size;
+  $('#share-size').hidden = jpg;
+  $$('#share-kind button').forEach((b, i) => b.setAttribute('aria-pressed', !!i === jpg));
+  $$('#share-size button').forEach((b, i) => b.setAttribute('aria-pressed', i === size));
   $$('#share [data-to]').forEach(b => { b.disabled = true; });
   small.textContent = 'Preparing files…';
   try {
     for (const d of list) {
       const own = (await Store.pages(d)).filter(Boolean);
-      files.push(...jpg ? jpgFiles(own.map(p => p.out), d.name) : [await pdfFile(own, d.name)]);
+      files.push(...jpg ? jpgFiles(own.map(p => p.out), d.name) : [await pdfFile(own, d.name, SIZES[size])]);
     }
   } catch (e) { console.error(e); small.textContent = 'Could not prepare the files'; return; }
-  if (list !== sharing || jpg !== asJpg) return;                // এর মধ্যে অন্য কিছু বাছা হয়েছে
+  if (list !== sharing || jpg !== asJpg || size !== slimmer) return;                // এর মধ্যে অন্য কিছু বাছা হয়েছে
   offer(files, jpg ? 'Choose PDF' : 'Select fewer scans');
 }
 function offer(files, advice, note) {
@@ -501,9 +657,10 @@ function offer(files, advice, note) {
   else if (fits) hint.textContent = 'This browser cannot share files. Open the app in Chrome, or download the file and send it.';
   else hint.textContent = `You can share up to ${MAX_FILES} files or ${MAX_BYTES / 1048576} MB at once. ${advice}, or download them.`;
 }
-$('#share-doc').onclick = () => doc && openShare([doc]);
+$('#share-doc').onclick = () => doc && openShare([picking ? { ...doc, name: wantedName(), pages: wanted().map(p => p.id) } : doc]);
 $('#share-many').onclick = () => openShare(chosen);
-$$('#share .switch button').forEach((b, i) => { b.onclick = () => pack(!!i); });
+$$('#share-kind button').forEach((b, i) => { b.onclick = () => pack(!!i); });
+$$('#share-size button').forEach((b, i) => { b.onclick = () => pack(false, i); });
 $$('#share [data-to]').forEach(b => { b.onclick = () => shareTo(b.dataset.to); });
 $('#share').onclick = $('#source').onclick = e => { if (e.target === e.currentTarget) e.currentTarget.close(); };   // বাইরে চাপ দিলে বন্ধ
 
@@ -807,6 +964,7 @@ function openCrop(page, part) {
   shown = page;
   shownPart = part;
   corners = part.quad.map(p => [...p]);
+  $('#crop .hint').textContent = '';
   showImage($('#crop img'), part.src);
   $('#crop').showModal();
   $('#crop img').decode().then(drawCorners, () => {});       // line এর কাত মাপতে ছবির মাপ লাগে
@@ -846,19 +1004,52 @@ const edges = $$('#crop line'), grips = $$('#crop b');
     drawCorners();
   };
 }));
+// আতশ কাচ: কোনা টানার সময় আঙুলে ঢাকা জায়গাটা ৩ গুণ বড় হয়ে উল্টো কোনায় দেখায়
+const loupe = $('#loupe'), lens = loupe.getContext('2d');
+function magnify(i) {
+  const img = $('#crop img'), b = img.getBoundingClientRect(), [x, y] = corners[i], size = loupe.width;
+  loupe.hidden = false;
+  Object.assign(loupe.style, { left: x < 0.5 ? 'auto' : '8px', right: x < 0.5 ? '8px' : 'auto', top: y < 0.5 ? 'auto' : '8px', bottom: y < 0.5 ? '8px' : 'auto' });
+  const k = 3 * size / loupe.offsetWidth, half = size / 2 / k * img.naturalWidth / b.width;       // k: পর্দার ১ px এখানে কত px
+  lens.clearRect(0, 0, size, size);
+  lens.drawImage(img, x * img.naturalWidth - half, y * img.naturalHeight - half, 2 * half, 2 * half, 0, 0, size, size);
+  lens.beginPath();
+  for (const n of [1, 3]) {
+    const [u, v] = corners[(i + n) % 4];
+    lens.moveTo(size / 2, size / 2);
+    lens.lineTo(size / 2 + (u - x) * b.width * k, size / 2 + (v - y) * b.height * k);
+  }
+  Object.assign(lens, { strokeStyle: '#19d3a5', lineWidth: 6 });
+  lens.stroke();
+}
 dots.forEach((dot, i) => {
-  dot.onpointerdown = e => { dot.setPointerCapture(e.pointerId); e.preventDefault(); };
+  dot.onpointerdown = e => { dot.setPointerCapture(e.pointerId); e.preventDefault(); $('#crop .hint').textContent = ''; magnify(i); };
+  dot.onlostpointercapture = () => { loupe.hidden = true; };
   dot.onpointermove = e => {
     if (!dot.hasPointerCapture(e.pointerId)) return;
     const b = $('#crop img').getBoundingClientRect(), unit = v => Math.min(1, Math.max(0, v));
     corners[i] = [unit((e.clientX - b.left) / b.width), unit((e.clientY - b.top) / b.height)];
     drawCorners();
+    magnify(i);
   };
 });
 $('#whole').onclick = () => { corners = Scan.FULL.map(p => [...p]); drawCorners(); };
+$('#again').onclick = async () => {
+  const part = shownPart, hint = $('#crop .hint'), b = $('#again');
+  b.disabled = true;
+  hint.textContent = 'Looking for the paper edges…';
+  await cvReady;
+  const c = await imageToCanvas(part.src);
+  await new Promise(r => setTimeout(r, 30));                    // আগে বার্তাটা দেখানোর সুযোগ
+  const quad = Scan.find(c.getContext('2d').getImageData(0, 0, c.width, c.height));
+  b.disabled = false;
+  if (part !== shownPart) return;
+  if (quad) { corners = quad; drawCorners(); }
+  hint.textContent = quad ? 'Paper edges found.' : 'No paper edges were found. Drag the corners by hand.';
+};
 $('#apply').onclick = () => {
   $('#crop').close();
-  redo(shown, shownPart, { quad: corners });
+  redo(shown, shownPart, { quad: corners, unsure: false });
 };
 $$('dialog .close').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
 $('#policy').onclick = e => { if (running) e.preventDefault(); };      // আলাদা page, তাই scan তৈরির মাঝে গেলে কাজটা হারিয়ে যেত
@@ -885,6 +1076,7 @@ function route() {
   choose([]);
   if (last === 'camera') { Camera.close(); retake = null; }
   Edit.close();
+  clearPrint();
   if (at !== 'doc') doc = null;
   if (at === 'doc') showDoc(d);
   if (at === 'camera') Camera.open(['id', 'code'].includes(a) ? a : 'scan', d);

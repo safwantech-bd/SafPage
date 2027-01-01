@@ -1,6 +1,7 @@
 // একটি page ঠিক করার সব ধাপ: auto crop → সোজা করা → কালো কিনারা মোছা → বাঁকা লাইন সোজা করা → Magic Pro (উজ্জ্বল কাগজ, গাঢ় লেখা, আসল রং)।
 // global `cv` (lib/opencv.js) লাগে। মূল কাজ Scan.process()।
 const Scan = (() => {
+  const LEGAL = 14 / 8.5;
   const MAX_LONG = 3000, MIN_LONG = 2200;   // output এর লম্বা দিক (px); A4 এ ৩০০০ px ≈ ২৫৭ DPI
   const FULL = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
@@ -298,6 +299,7 @@ const Scan = (() => {
     if (quad !== FULL) {
       let r = trueRatio(p, src.cols, src.rows) || w / h;
       for (const a4 of [Math.SQRT2, Math.SQRT1_2]) if (Math.abs(r / a4 - 1) < 0.06) r = a4;   // A4 এর কাছাকাছি হলে ঠিক A4
+      for (const legal of [LEGAL, 1 / LEGAL]) if (Math.abs(r / legal - 1) < 0.02) r = legal;      // 5×8 ইঞ্চির খাতা (1.6) যেন না মেলে
       w / h > r ? (h = w / r) : (w = h * r);
     }
     const k = clamp(Math.max(w, h), MIN_LONG, MAX_LONG) / Math.max(w, h);
@@ -953,10 +955,34 @@ const Scan = (() => {
   }
 
   // ---------- ৭. Filter ----------
-  // basic: রং ছবির মতোই। advance: ছায়া ও হলদে ভাব তোলা, লেখা স্বাভাবিক। pro: Magic Pro
+  // basic: রং ছবির মতোই। advance: ছায়া ও হলদে ভাব তোলা, লেখা স্বাভাবিক। pro: Magic Pro। gray ও bw: Magic Pro র পরিষ্কার পাতা থেকে রং বাদ (mono)
+  const isMono = look => look === 'gray' || look === 'bw';
   function tone(own, page, photo, look, blurry) {
     if (look === 'pro') magic(own, page, photo, blurry);
     else page.convertTo(page, -1, 250 / PAPER, 0);
+  }
+
+  // চার ধার প্রায় পুরো সাদা: আগে থেকেই কাটা পরিষ্কার scan, কিনারা না পেলেও দেখার কিছু নেই। doc/ এর এমন PDF এ ৯৫% বা বেশি, camera র ছবিতে ০-৩%
+  function isTrimmed(own, src) {
+    const m = shrink(own, src, 400), { data: d, cols, rows } = m;
+    let all = 0, white = 0;
+    for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i += 4) {
+      if (Math.min(x, y, cols - 1 - x, rows - 1 - y) > 5) continue;
+      all++;
+      if (Math.min(d[i], d[i + 1], d[i + 2]) > 225) white++;
+    }
+    return white > all * 0.9;
+  }
+
+  // bw: প্রতিটি pixel হয় কালি, নয় কাগজ। গাঢ় হলে বা আশপাশের চেয়ে স্পষ্ট গাঢ় হলে কালি; শুধু পরেরটা দেখলে বড় কালো ঘরের ভেতরটা ফাঁপা হয়ে যেত
+  function mono(own, page, look) {
+    const g = own(new cv.Mat()), around = own(new cv.Mat());
+    cv.cvtColor(page, g, cv.COLOR_RGB2GRAY);
+    if (look === 'bw') {
+      cv.blur(g, around, new cv.Size(41, 41));
+      for (let i = 0, v = g.data, a = around.data; i < v.length; i++) v[i] = v[i] < 128 || a[i] - v[i] > 25 ? 0 : 255;
+    }
+    cv.cvtColor(g, page, cv.COLOR_GRAY2RGB);
   }
 
   // Smart Erase: mask (ঘষা জায়গা, সাদা) এর ভেতরটা চারপাশের কাগজের রঙে ভরা। image ও mask একই মাপের ImageData; unit: পুরো page এর লম্বা দিক (px)
@@ -986,7 +1012,8 @@ const Scan = (() => {
   }
 
   // image: ImageData। quad: চার কোনা (না দিলে নিজে খুঁজবে)। look: Filter। ফল: { image, quad, found, blurry }; found = কাগজের কিনারা পাওয়া গেছে কি না, blurry = ছবি ঝাপসা
-  function process(image, quad, rot = 0, look = 'pro') {
+  function process(image, quad, rot = 0, want = 'pro') {
+    const look = isMono(want) ? 'pro' : want;
     return scope(own => {
       const src = own(cv.matFromImageData(image));
       const found = quad || detectQuad(src);
@@ -1001,9 +1028,10 @@ const Scan = (() => {
       if (look === 'pro') eraseClip(own, page, photo, lum, mesh);
       if (look !== 'basic') tone(own, page, photo, look, blurry);
       fillOutside(own, page, seen);
+      if (isMono(want)) mono(own, page, want);
       const rgba = own(new cv.Mat());
       cv.cvtColor(page, rgba, cv.COLOR_RGB2RGBA);
-      return { image: new ImageData(new Uint8ClampedArray(rgba.data), rgba.cols, rgba.rows), quad, found: !!found, blurry, deg };
+      return { image: new ImageData(new Uint8ClampedArray(rgba.data), rgba.cols, rgba.rows), quad, found: !!found, unsure: !found && !isTrimmed(own, src), blurry, deg };
     });
   }
 
@@ -1015,18 +1043,26 @@ const Scan = (() => {
     return quad === FULL ? null : quad;
   });
 
+  // জমা ছবিতে কোনা আবার খোঁজা (Crop এর Auto বাটন), process() নিজে যেভাবে খোঁজে। না পেলে বা কাটার কিছু না থাকলে null
+  const find = image => scope(own => {
+    const quad = detectQuad(own(cv.matFromImageData(image)));
+    return quad === FULL ? null : quad;
+  });
+
   // শুধু কাটা ও সোজা করা, Filter না দিলে রং যেমন আছে তেমন (ID Card এর জন্য)
-  function crop(image, quad, rot = 0, look = 'basic') {
+  function crop(image, quad, rot = 0, want = 'basic') {
+    const look = isMono(want) ? 'pro' : want;
     return scope(own => {
       const src = own(cv.matFromImageData(image)), rgba = own(new cv.Mat());
       const found = quad || detectQuad(src);
       quad = found || FULL;
       const page = flatten(own, src, quad, rot);
       if (look !== 'basic') tone(own, page, normalise(own, page, false).photo, look, false);
+      if (isMono(want)) mono(own, page, want);
       cv.cvtColor(page, rgba, cv.COLOR_RGB2RGBA);
-      return { image: new ImageData(new Uint8ClampedArray(rgba.data), rgba.cols, rgba.rows), quad, found: !!found };
+      return { image: new ImageData(new Uint8ClampedArray(rgba.data), rgba.cols, rgba.rows), quad, found: !!found, unsure: !found };
     });
   }
 
-  return { process, detect, blurry, crop, heal, sweep, FULL };
+  return { process, detect, find, blurry, crop, heal, sweep, FULL, LEGAL };
 })();

@@ -249,6 +249,13 @@ const PdfTools = (() => {
     return new Uint8Array(await jpg.arrayBuffer());
   }
 
+  // Share এর Medium ও Small: page এর ছবি Compress এর মাপে; লাভ না হলে যেমন ছিল
+  async function slim(page, level) {
+    const { dpi, q } = LEVELS[level], k = Math.min(1, dpi * page.longPt / 72 / Math.max(page.w, page.h)), w = Math.round(page.w * k), h = Math.round(page.h * k);
+    const jpg = await redraw({ src: page.out, w, h, q });
+    return jpg.length < page.out.size ? { out: new Blob([jpg]), w, h } : page;
+  }
+
   // একটি ছবি ছোট করে JPEG: ফল নতুন stream, লাভ না হলে বা ধরন না চিনলে null
   async function shrink(image, longPt, dpi, q, draw) {
     const { PDFName, PDFArray, PDFNumber, PDFRawStream, decodePDFRawStream } = PDFLib, { dict } = image, name = PDFName.of;
@@ -312,5 +319,5 @@ const PdfTools = (() => {
     return o;
   }
 
-  return { merge, split, compress };
+  return { merge, split, compress, slim };
 })();

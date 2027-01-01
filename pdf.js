@@ -1,4 +1,4 @@
-// JPEG page গুলো জুড়ে একটি PDF বানানো। pages: [{ jpg: Uint8Array, w, h (px), pw, ph (pt) }]
+// JPEG page গুলো জুড়ে একটি PDF বানানো। pages: [{ jpg: Uint8Array, w, h (px), pw, ph (pt), bits }]; bits থাকলে jpg র বদলে সেটা (oneBit)
 function buildPdf(pages) {
   const parts = [], offsets = [];
   let size = 0;
@@ -23,7 +23,7 @@ function buildPdf(pages) {
     const id = 3 + i * 3, w = p.pw.toFixed(2), h = p.ph.toFixed(2);
     obj(id, `/Type/Page/Parent 2 0 R/MediaBox[0 0 ${w} ${h}]/Contents ${id + 1} 0 R/Resources<</XObject<</P ${id + 2} 0 R>>>>`);
     obj(id + 1, '', new TextEncoder().encode(`q ${w} 0 0 ${h} 0 0 cm /P Do Q`));
-    obj(id + 2, `/Type/XObject/Subtype/Image/Width ${p.w}/Height ${p.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode`, p.jpg);
+    obj(id + 2, `/Type/XObject/Subtype/Image/Width ${p.w}/Height ${p.h}${p.bits ? '/ColorSpace/DeviceGray/BitsPerComponent 1/Filter/FlateDecode' : '/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode'}`, p.bits || p.jpg);
   });
 
   const xref = size;
@@ -31,4 +31,12 @@ function buildPdf(pages) {
   for (let i = 1; i < offsets.length; i++) put(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`);
   put(`trailer\n<</Size ${offsets.length}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`);
   return new Blob(parts, { type: 'application/pdf' });
+}
+
+// B&W page এর জন্য: প্রতি pixel এ ১ bit, তাই ফাইল JPEG এর প্রায় দশ ভাগের এক ভাগ। পুরোনো browser এ null, তখন JPEG ই যায়
+async function oneBit({ data, width, height }) {
+  if (!window.CompressionStream) return null;
+  const row = (width + 7) >> 3, bits = new Uint8Array(row * height);
+  for (let y = 0, i = 0; y < height; y++) for (let x = 0; x < width; x++, i += 4) if (data[i] > 127) bits[y * row + (x >> 3)] |= 128 >> (x & 7);
+  return new Uint8Array(await new Response(new Blob([bits]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
 }

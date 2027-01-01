@@ -29,7 +29,7 @@ const Store = (() => {
       pages.forEach(x => { x.ver = newId(); });
       return tx('readwrite', (d, p) => { d.put(doc); pages.forEach(x => p.put(x)); });
     },
-    dropPage: (doc, id) => { doc.rev = newId(); return tx('readwrite', (d, p) => { d.put(doc); p.delete(id); }); },
+    dropPages: (doc, ids) => { doc.rev = newId(); return tx('readwrite', (d, p) => { d.put(doc); ids.forEach(id => p.delete(id)); }); },
     // অন্য device থেকে আসা scan: চিহ্ন যা ছিল তাই থাকে। gone: যে page গুলো আর নেই
     take: (doc, pages, gone) => tx('readwrite', (d, p) => { d.put(doc); pages.forEach(x => p.put(x)); gone.forEach(id => p.delete(id)); }),
     remove: docs => tx('readwrite', (d, p) => docs.forEach(x => { d.delete(x.id); x.pages.forEach(id => p.delete(id)); })),

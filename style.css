@@ -310,7 +310,7 @@ h2.group::after { content: ""; flex: 1; height: 1px; background: #12142b40; box-
 .name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 8px; }
 .name input { flex: 1; min-width: 0; height: 44px; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; font-size: 16px; font-weight: 600; text-overflow: ellipsis; }
 .name svg { width: 16px; height: 16px; color: var(--soft); }
-.meta { min-height: 20px; padding-left: 62px; color: var(--soft); font-size: 13px; }
+.meta { display: flex; align-items: center; gap: 12px; min-height: 20px; padding-left: 62px; color: var(--soft); font-size: 13px; }
 
 #pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 8px 0 12px; }
 #pages li { --hole: #e5e4df; position: relative; display: flex; flex-direction: column; overflow: hidden; border-radius: 9px; background: #e5e4df; box-shadow: inset 0 1px 0 #fff, 0 0 0 1px #12142b2e, 0 1px 3px #12142b26; }
@@ -333,6 +333,16 @@ h2.group::after { content: ""; flex: 1; height: 1px; background: #12142b40; box-
 .shot .no { position: absolute; left: 7px; top: 7px; min-width: 24px; padding: 0 6px; border-radius: 4px; background: var(--lcd); color: #17211a; font: 600 14px/24px var(--label); }
 #pages .edit { position: absolute; right: 7px; top: 7px; display: flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px 0 9px; border-radius: 7px; font-size: 14px; }
 #pages .edit svg { width: 16px; height: 16px; }
+#pages .check { align-self: center; display: flex; align-items: center; gap: 6px; height: 34px; margin: -42px 0 8px; padding: 0 12px; z-index: 1; border-radius: 5px; background: var(--lcd); color: #17211a; font: 600 14px/1 var(--label); box-shadow: 0 2px 6px #000000b3; }
+#pages .check svg { width: 16px; height: 16px; }
+#meta { flex: 1; }
+/* কয়েকটি page বাছা (app.js এর picking) */
+.picking :is(.tools, .edit, .check) { display: none !important; }
+.picking #del-doc { visibility: hidden; }          /* এটা পুরো scan মোছে, বাছা page নয় */
+.picking .shot { cursor: pointer; }
+.picking #pages li:not(.ghost)::after { content: ""; position: absolute; right: 9px; top: 9px; width: 26px; height: 26px; border: 2px solid #fff; border-radius: 50%; background: #0d101299; color: #fff; font: 700 15px/22px var(--label); text-align: center; pointer-events: none; }
+.picking #pages li.on { box-shadow: 0 0 0 3px var(--go); }
+.picking #pages li.on::after { content: "✓"; background: var(--go); }
 .tools { display: flex; align-items: center; padding: 2px; }
 .tools > div { flex: 2; }
 .tools > div:has(span) { flex: 4.5; }          /* ID Card: সামনে ও পেছনের আলাদা বাটন */
@@ -365,7 +375,7 @@ h2.group::after { content: ""; flex: 1; height: 1px; background: #12142b40; box-
 .busy #status button { display: none; }
 .busy #status::before { content: ""; width: 20px; height: 4px; flex: none; background: #17211a; animation: lift .6s infinite alternate ease-in-out; }      /* ছোট আলোর বার, উপর-নিচ */
 @keyframes lift { from { transform: translateY(-9px); } to { transform: translateY(9px); } }
-.busy .tools button, .busy #pages .edit, .busy :is(.acts, #looks) button, .busy .bar .btn, .busy #del-doc, .busy #chosen :is(.btn, #del-many, #share-many), .busy #wipe { opacity: .45; pointer-events: none; }
+.busy .tools button, .busy #pages :is(.edit, .check), .busy :is(#reorder, #print, #few-del, #more-page), .busy :is(.acts, #looks) button, .busy #every, .busy .bar .btn, .busy #del-doc, .busy #chosen :is(.btn, #del-many, #share-many), .busy #wipe { opacity: .45; pointer-events: none; }
 
 .over::after {
   content: "Drop files on the glass"; position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; border: 14px solid #202327; background: #0d1012e6; box-shadow: inset 0 5px 0 #e9fff8, inset 0 60px 60px -40px #1fe0b3b3;
@@ -446,6 +456,10 @@ dialog.full .btn:not(.main) { background: linear-gradient(#4b4f58, #373a41); box
 .to { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
 .to > * { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 0; border-radius: 8px; font: 600 14px/1.3 var(--label); }
 #share p { min-height: 40px; }
+#share-size { margin: -4px 0 14px; }
+:is(#share-size, #first-look) button { flex: 1; min-width: 0; padding: 0 2px; }
+#first-look { max-width: 440px; margin-top: 12px; }
+#first-look button { flex: 1 1 auto; font-size: 14px; }
 :is(#share, #source) p { margin-top: 10px; color: var(--soft); font-size: 13.5px; line-height: 1.45; text-align: center; }
 #source p:empty { display: none; }
 .to > :disabled { opacity: .45; }
@@ -469,6 +483,11 @@ dialog.full .btn:not(.main) { background: linear-gradient(#4b4f58, #373a41); box
 /* পুরো line ধরে টানা: line এর দুই পাশে ২০ px পর্যন্ত ধরা যায়, মাঝের দাগটা চিহ্ন */
 #crop line { stroke: transparent; stroke-width: 40px; vector-effect: non-scaling-stroke; pointer-events: stroke; cursor: move; touch-action: none; }
 #crop .frame b { position: absolute; width: 56px; height: 44px; margin: -22px 0 0 -28px; cursor: move; touch-action: none; }
+#crop .stage { position: relative; }
+.phone #crop .stage { padding: 28px 44px; }          /* পর্দার একদম ধারে টানলে Android সেটাকে "back" ধরে, তাই কোনাগুলো ভেতরে */
+.phone #crop .stage img { max-width: calc(100vw - 88px); }
+#crop .row .btn { flex: 0 1 130px; min-width: 0; padding: 6px 8px; }
+#loupe { position: absolute; width: 116px; height: 116px; border: 3px solid #fff; border-radius: 50%; background: var(--black); box-shadow: 0 3px 12px #000000a6; pointer-events: none; }
 #crop .frame b::after { content: ""; position: absolute; inset: 17px 8px; border-radius: 5px; background: #fff; box-shadow: 0 0 0 2.5px var(--go); }
 
 /* ---------- Edit screen ---------- */
@@ -497,13 +516,16 @@ dialog.full .btn:not(.main) { background: linear-gradient(#4b4f58, #373a41); box
 .opts { display: flex; align-items: center; justify-content: center; gap: 16px; min-height: 56px; padding: 4px 14px; }
 .flip { display: flex; align-items: center; gap: 4px; }
 .flip b { min-width: 52px; text-align: center; font-weight: 600; }
+#more-page { min-height: 40px; margin-left: 8px; padding: 0 12px; font-size: 14px; }
 #edit .switch { background: #ffffff1f; box-shadow: inset 0 2px 4px #0006; }
 #edit .switch button { color: #d5d8e2; }
 #edit .switch button[aria-pressed=true] { color: var(--ink); box-shadow: inset 0 1px 0 #fff, 0 2px 0 #7b7b75; }
 #side, #span { margin-left: 8px; }
 #side button, #span button { min-width: 62px; }
 #span button { padding: 0 7px; font-size: 13px; white-space: nowrap; }
-#looks button { min-width: 88px; }
+#edit .opts:has(#looks:not([hidden])) { flex-wrap: wrap; gap: 8px; }
+#looks { width: 100%; max-width: 440px; }
+#looks button { flex: 1; min-width: 0; }
 #inks { display: flex; }
 #inks button { display: grid; place-items: center; width: 44px; height: 44px; }
 #inks button::before { content: ""; width: 26px; height: 26px; border: 2px solid #ffffffb3; border-radius: 50%; background: var(--c); }
@@ -529,9 +551,15 @@ dialog.small::backdrop { background: #0d1012b3; }
 #where { margin-top: 10px; }
 #where button { flex: 1; }
 #pad canvas { display: block; width: 100%; margin-top: 10px; border: 1.5px dashed #12142b66; border-radius: 4px; background: #fff; touch-action: none; cursor: crosshair; }
-:is(#collage, #split, #tuner) ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; max-height: 44dvh; margin: 10px 0; padding: 2px; overflow: auto; }
-:is(#collage, #split, #tuner) li button { position: relative; display: block; width: 100%; padding: 4px; border-radius: 7px; background: var(--deep); box-shadow: var(--sunk); }
-:is(#collage, #split) li img { width: 100%; aspect-ratio: 1 / 1.25; border-radius: 3px; object-fit: contain; }
+:is(#collage, #split, #tuner, #order) ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; max-height: 44dvh; margin: 10px 0; padding: 2px; overflow: auto; }
+:is(#collage, #split, #tuner, #order) li button { position: relative; display: block; width: 100%; padding: 4px; border-radius: 7px; background: var(--deep); box-shadow: var(--sunk); }
+:is(#collage, #split, #order) li img { width: 100%; aspect-ratio: 1 / 1.25; border-radius: 3px; object-fit: contain; }
+#order ul { position: relative; max-height: 58dvh; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#order li button { cursor: grab; }
+#order li b { position: absolute; left: 8px; top: 8px; min-width: 24px; padding: 0 5px; border-radius: 4px; background: var(--lcd); color: #17211a; font: 600 13px/22px var(--label); }
+#order li [aria-pressed=true] { box-shadow: 0 0 0 3px var(--go); }
+#order .held { position: relative; z-index: 1; pointer-events: none; }
+#order .held button { box-shadow: 0 0 0 3px var(--go), 0 10px 22px #12142b73; }
 :is(#collage, #split, #tuner) li b { position: absolute; right: 8px; top: 8px; width: 24px; height: 24px; border-radius: 5px; background: #fff; box-shadow: inset 0 0 0 2px #82879a; color: #fff; font-size: 13px; line-height: 24px; }
 :is(#collage, #split, #tuner, #join) li [aria-checked=true] { box-shadow: 0 0 0 2px var(--go); }
 :is(#collage, #split, #tuner, #join) li [aria-checked=true] b { background: var(--go); box-shadow: none; }
@@ -573,6 +601,18 @@ dialog.small::backdrop { background: #0d1012b3; }
   .docs.deck { scrollbar-width: thin; }
 }
 @media (pointer: coarse) { .desk { display: none !important; } }
+/* Print: শুধু page গুলো, প্রতি কাগজে একটি। কাগজের ধারে ফাঁকা রাখা হয় না, তাই A4 এ ID Card আসল মাপে আসে */
+#sheets { display: none; }
+@page sheet { margin: 0; }
+@page wide { margin: 0; size: landscape; }
+@media print {
+  body:has(#sheets > img) { background: none; }
+  body:has(#sheets > img) > :not(#sheets) { display: none !important; }
+  #sheets { display: block; page: sheet; }
+  #sheets.wide { page: wide; }
+  #sheets img { display: block; width: 100%; height: 100vh; object-fit: contain; break-inside: avoid; }
+  #sheets img + img { break-before: page; }
+}
 @media (display-mode: standalone) { #install { display: none; } }          /* install করা app এর ভেতরে লাগে না */
 
 @media (max-width: 359px) {
@@ -580,6 +620,7 @@ dialog.small::backdrop { background: #0d1012b3; }
   #hub { column-gap: 6px; }
 }
 @media (max-width: 599px) {
+  .meta { padding-left: 12px; }
   .add b { flex-basis: 100%; }
 }
 

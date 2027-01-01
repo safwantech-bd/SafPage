@@ -198,11 +198,13 @@ const Edit = (() => {
     $('#edit .flip b').textContent = `${i + 1} / ${pages.length}`;
     $('#prev').disabled = i < 1;
     $('#next').disabled = i > pages.length - 2;
+    $('#more-page').hidden = i < pages.length - 1 || !!page?.card || shelf === 'ocr';
     $('#side').hidden = shelf === 'ocr' || page?.parts.length !== 2;
     $('#span').hidden = shelf !== 'ocr' || pages.length < 2;
     $$('#span button').forEach((b, n) => b.setAttribute('aria-pressed', !!n === whole));
     $$('#side button').forEach((b, n) => b.setAttribute('aria-pressed', n === side));
     $('#looks').hidden = mode !== 'filter';
+    $('#every').hidden = mode !== 'filter' || pages.every(p => lookOf(p) === lookOf(page));
     $$('#looks button').forEach(b => b.setAttribute('aria-pressed', !!page && b.dataset.look === lookOf(page)));
     $('#inks').hidden = !inks;
     $$('#inks button').forEach((b, n) => b.setAttribute('aria-pressed', INKS[n] === (picked || ink).color));
@@ -218,6 +220,7 @@ const Edit = (() => {
   $('#prev').onclick = () => { commit(); open(pages[pages.indexOf(page) - 1]); };
   $('#next').onclick = () => { commit(); open(pages[pages.indexOf(page) + 1]); };
   $('#edit-ok').onclick = close;
+  $('#more-page').onclick = () => { close(); $('#add-shot').click(); };       // একই scan এ পরের পাতা; বদল close() এ জমা হয়
   $$('#side button').forEach((b, n) => { b.onclick = () => { side = n; buttons(); }; });
   $$('#span button').forEach((b, n) => { b.onclick = () => { whole = !!n; buttons(); }; });
   $$('#looks button').forEach(b => {
@@ -228,6 +231,20 @@ const Edit = (() => {
       buttons();
     };
   });
+  $('#every').onclick = async () => {                                  // এই page এর Filter বাকি সব page এ
+    const look = lookOf(page), d = own, all = pages, rest = all.filter(p => lookOf(p) !== look);
+    await commit();
+    await job(async () => {
+      for (const p of rest) {
+        say(`Updating page ${all.indexOf(p) + 1} of ${all.length}`);
+        p.look = look;
+        await fix(p);
+        await renew(d, p);
+      }
+    });
+    if (rest.includes(page) && !dirty) reload(page);
+    buttons();
+  };
   $$('#inks button').forEach((b, n) => {
     b.style.setProperty('--c', INKS[n]);
     b.onclick = () => {
@@ -499,5 +516,5 @@ const Edit = (() => {
   };
   $$('#edit [data-tool]').forEach(b => { b.onclick = TOOLS[b.dataset.tool]; });
 
-  return { open, close, reload, draw, stays, turned };
+  return { open, close, reload, draw, stays, turned, BLACK: INKS[0] };
 })();
