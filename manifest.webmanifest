@@ -11,7 +11,7 @@
   "icons": [
     { "src": "logo-frame-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "logo-frame-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "logo-frame-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
-    { "src": "logo-frame-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "logo-frame-mask-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "logo-frame-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

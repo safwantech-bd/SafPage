@@ -1,6 +1,6 @@
 // Offline এ চলার জন্য: internet থাকলে নতুন ফাইল, না থাকলে আগে রাখা কপি।
 // no-cache: browser এর জমা কপি বদলেছে কি না প্রতিবার server কে জিজ্ঞাসা করে। নইলে upload এর পর ১০ মিনিট নতুন page এর সাথে পুরোনো style.css মিশে যায়
-const CACHE = 's-scanner', FILES = ['./', 'style.css', 'scan.js', 'pdf.js', 'store.js', 'app.js', 'edit.js', 'code.js', 'code128.js', 'camera.js', 'pdf-tools.js', 'text.js', 'convert.js', 'motion.js', 'manifest.webmanifest', 'logo.svg', 'logo-frame-512.png', 'logo-frame-192.png', 'safpage.svg', 'safwan-tech.svg', 'privacy.html',
+const CACHE = 's-scanner', FILES = ['./', 'style.css', 'scan.js', 'pdf.js', 'store.js', 'app.js', 'edit.js', 'code.js', 'code128.js', 'camera.js', 'pdf-tools.js', 'text.js', 'convert.js', 'motion.js', 'manifest.webmanifest', 'logo.svg', 'logo-frame-512.png', 'logo-frame-192.png', 'logo-frame-mask-512.png', 'logo-frame-mask-192.png', 'safpage.svg', 'safwan-tech.svg', 'privacy.html',
   'lib/opencv.js', 'lib/pdf.min.js', 'lib/pdf.worker.min.js', 'lib/pdf-lib.min.js', 'lib/zxing.js', 'lib/zxing.wasm.js',
   'lib/tesseract/tesseract.min.js', 'lib/tesseract/worker.min.js', 'lib/tesseract/core.wasm.js', 'lib/tesseract/Bengali.traineddata'];
 const KEEP = FILES.map(f => new URL(f, self.registration.scope).href);
