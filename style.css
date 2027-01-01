@@ -152,15 +152,15 @@ main > section > :nth-child(n + 4) { animation-delay: .18s; }
 .chips { display: flex; gap: 8px; justify-content: center; }
 .chips .btn { font-size: 14px; }
 
-/* ---------- শুরুর logo: পাতা আসে, আলো নামে, তারপর পর্দা গুটিয়ে hub এর Scan বাটনে মেশে ---------- */
+/* ---------- শুরুর logo: scan ফ্রেমে ছায়া পড়া পাতা আসে, আলো নেমে S ও সাফ পাতা আনে, তারপর পর্দা গুটিয়ে hub এর Scan বাটনে মেশে ---------- */
 #splash {
   position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: var(--night); color: #fff; --x: 50%; --y: 50%;
   animation: shut .6s .95s cubic-bezier(.7, 0, .2, 1) forwards;
 }
 #splash svg, #splash i { grid-area: 1 / 1; width: 132px; height: 132px; }
 #splash svg { animation: gone .2s .9s forwards; }
-#splash g { transform-origin: 50% 50%; animation: snap .55s cubic-bezier(.2, 1.5, .4, 1) backwards; }
-#splash .s-mark { fill: #fff; animation: draw .45s .35s linear backwards; }
+#splash .frame { transform-origin: 50px 50px; animation: snap .55s cubic-bezier(.2, 1.5, .4, 1) backwards; }
+#splash .s-mark { animation: draw .45s .35s linear backwards; }
 #splash i { height: 3px; border-radius: 2px; background: var(--beam); box-shadow: 0 0 18px 2px var(--beam); opacity: 0; animation: pass .45s .35s linear; }
 @keyframes snap { from { opacity: 0; transform: scale(1.7); } }
 @keyframes draw { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
