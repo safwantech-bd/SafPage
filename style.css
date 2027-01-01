@@ -233,6 +233,17 @@ h2.group::after { content: ""; flex: 1; height: 1px; background: #12142b40; box-
 .more svg { width: 16px; height: 16px; }
 .tip { margin-bottom: 8px; padding: 9px 13px; border-radius: 7px; background: var(--lcd); box-shadow: inset 0 2px 4px #17211a40; font-size: 14px; }
 
+#folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+#folders:not(:empty) { padding: 4px 0 14px; }
+#folders a { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 56px; padding: 6px 12px; border-radius: 8px; background: var(--face); box-shadow: var(--key); }
+#folders a:active { transform: translateY(3px); box-shadow: inset 0 1px 3px #12142b40, inset 0 0 0 1px #12142b14; }
+#folders svg { width: 24px; height: 24px; flex: none; color: var(--go); }
+#folders span { min-width: 0; }
+#folders b { display: block; overflow: hidden; font: 600 15px/1.5 var(--label); text-overflow: ellipsis; white-space: nowrap; }
+#folders small { color: var(--soft); font-size: 13px; }
+#in-folder { margin-left: -8px; border-bottom: 1px solid var(--line); }
+#in-folder h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .docs li { display: flex; align-items: center; }
 .docs:not(.grid) li + li { border-top: 1px solid var(--line); box-shadow: inset 0 1px 0 #ffffff66; }
 .docs a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 0; }
@@ -277,6 +288,10 @@ h2.group::after { content: ""; flex: 1; height: 1px; background: #12142b40; box-
 .panel p + p, .panel ol + p { margin-top: 8px; }
 .panel ol { padding-left: 20px; }
 .panel li + li { margin-top: 4px; }
+.keys { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+#sync-say { color: var(--go); font-weight: 600; }
+:is(#sync-say, #sync-tip):empty { display: none; }
+#sync-tip { color: var(--soft); font-size: 13.5px; }
 .panel dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
 .panel dl div { padding: 6px 12px; border: 4px solid #202327; border-radius: 7px; background: var(--lcd); box-shadow: inset 0 2px 4px #17211a59; color: #17211a; }
 .panel dt { font-size: 13px; }
@@ -338,6 +353,7 @@ h2.group::after { content: ""; flex: 1; height: 1px; background: #12142b40; box-
 #chosen { z-index: 6; gap: 4px; padding-left: 4px; }
 #chosen b { flex: 1; }
 #chosen .btn { margin-left: 4px; }
+@media (max-width: 384px) { #chosen span { display: none; } #chosen .btn { padding: 6px 10px; } }
 
 /* বার্তা আসে LCD তে */
 #status {
@@ -528,13 +544,14 @@ dialog.small::backdrop { background: #0d1012b3; }
 #tuner li button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 16px 4px 9px; font: 600 14px/1.2 var(--label); text-align: center; }
 #tuner li svg { width: 28px; height: 28px; }
 #tuner li :disabled { opacity: .45; }
-#join ul { display: grid; gap: 8px; max-height: 50dvh; margin: 10px 0; padding: 2px; overflow: auto; }
-#join li button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 12px; border-radius: 7px; background: var(--deep); box-shadow: var(--sunk); text-align: left; }
-#join li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+:is(#join, #move) ul { display: grid; gap: 8px; max-height: 50dvh; margin: 10px 0; padding: 2px; overflow: auto; }
+:is(#join, #move) li button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 12px; border-radius: 7px; background: var(--deep); box-shadow: var(--sunk); text-align: left; }
+:is(#join, #move) li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #join li small { white-space: nowrap; }
 #join li b { width: 24px; height: 24px; flex: none; border-radius: 5px; background: #fff; box-shadow: inset 0 0 0 2px #82879a; color: #fff; font-size: 13px; line-height: 24px; text-align: center; }
-#split-pages { display: block; width: 100%; margin-top: 10px; padding: 10px 14px; border: 1.5px solid #12142b59; border-radius: 8px; outline: 0; background: #fff; color: var(--ink); font: inherit; font-size: 16px; }
-#split-pages:focus { border-color: var(--green); }
+#move li svg { width: 22px; height: 22px; flex: none; color: var(--go); }
+:is(#split-pages, #folder input) { display: block; width: 100%; margin-top: 10px; padding: 10px 14px; border: 1.5px solid #12142b59; border-radius: 8px; outline: 0; background: #fff; color: var(--ink); font: inherit; font-size: 16px; }
+:is(#split-pages, #folder input):focus { border-color: var(--green); }
 #split .switch button, #compress .switch button { flex: 1; min-width: 0; }
 #compress .switch { margin: 14px 0 10px; }
 .small .tell { min-height: 20px; margin-top: 10px; color: var(--ink); overflow-wrap: anywhere; }
@@ -580,6 +597,7 @@ dialog.small::backdrop { background: #0d1012b3; }
   .sheet { padding: 6px 18px; }
   .docs.deck { margin: 0 -18px; padding-left: 18px; padding-right: 18px; }
   .docs.grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 18px 16px; }
+  #folders { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
   #pages { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
   .add .btn { flex: 0 0 auto; }
   .bar .btn { flex: 0 1 150px; }

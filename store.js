@@ -1,6 +1,7 @@
-// Scan গুলো এই device এর browser এ জমা রাখা (IndexedDB)। কিছুই internet এ যায় না।
-// docs: { id, name, time, pages: [page id…], bytes, thumb }
-// pages: { id, card, parts: [{ src, quad, rot }], out, w, h, longPt, bytes }
+// Scan গুলো এই device এর browser এ জমা রাখা (IndexedDB)। User নিজে Sync চালু করলে তবেই কপি বাইরে যায় (sync.js)।
+// docs: { id, name, folder, time, pages: [page id…], bytes, thumb, rev }
+// pages: { id, card, parts: [{ src, quad, rot }], out, w, h, longPt, bytes, ver }
+// rev ও ver: প্রতিবার বদলালে নতুন চিহ্ন, Sync এটা দেখে বোঝে কী বদলেছে। আগের জমা scan এ নেই
 const Store = (() => {
   const db = new Promise((done, fail) => {
     const q = indexedDB.open('s-scanner', 1);
@@ -23,8 +24,14 @@ const Store = (() => {
   return {
     docs: async () => (await tx('readonly', d => d.getAll())).result,
     pages: async doc => (await tx('readonly', (d, p) => doc.pages.map(id => p.get(id)))).map(q => q.result),
-    save: (doc, ...pages) => tx('readwrite', (d, p) => { d.put(doc); pages.forEach(x => p.put(x)); }),
-    dropPage: (doc, id) => tx('readwrite', (d, p) => { d.put(doc); p.delete(id); }),
+    save: (doc, ...pages) => {
+      doc.rev = newId();
+      pages.forEach(x => { x.ver = newId(); });
+      return tx('readwrite', (d, p) => { d.put(doc); pages.forEach(x => p.put(x)); });
+    },
+    dropPage: (doc, id) => { doc.rev = newId(); return tx('readwrite', (d, p) => { d.put(doc); p.delete(id); }); },
+    // অন্য device থেকে আসা scan: চিহ্ন যা ছিল তাই থাকে। gone: যে page গুলো আর নেই
+    take: (doc, pages, gone) => tx('readwrite', (d, p) => { d.put(doc); pages.forEach(x => p.put(x)); gone.forEach(id => p.delete(id)); }),
     remove: docs => tx('readwrite', (d, p) => docs.forEach(x => { d.delete(x.id); x.pages.forEach(id => p.delete(id)); })),
   };
 })();

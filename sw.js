@@ -1,6 +1,6 @@
 // Offline এ চলার জন্য: internet থাকলে নতুন ফাইল, না থাকলে বা সাড়া না দিলে আগে রাখা কপি।
 // no-cache: browser এর জমা কপি বদলেছে কি না প্রতিবার server কে জিজ্ঞাসা করে। নইলে upload এর পর ১০ মিনিট নতুন page এর সাথে পুরোনো style.css মিশে যায়
-const CACHE = 's-scanner', FILES = ['./', 'style.css', 'scan.js', 'pdf.js', 'store.js', 'app.js', 'edit.js', 'code.js', 'code128.js', 'camera.js', 'pdf-tools.js', 'text.js', 'convert.js', 'motion.js', 'manifest.webmanifest', 'logo.svg', 'logo-frame-512.png', 'logo-frame-192.png', 'logo-frame-mask-512.png', 'logo-frame-mask-192.png', 'safpage.svg', 'safwan-tech.svg', 'privacy.html',
+const CACHE = 's-scanner', FILES = ['./', 'style.css', 'scan.js', 'pdf.js', 'store.js', 'app.js', 'edit.js', 'code.js', 'code128.js', 'camera.js', 'pdf-tools.js', 'text.js', 'convert.js', 'sync.js', 'motion.js', 'manifest.webmanifest', 'logo.svg', 'logo-frame-512.png', 'logo-frame-192.png', 'logo-frame-mask-512.png', 'logo-frame-mask-192.png', 'safpage.svg', 'safwan-tech.svg', 'privacy.html',
   'lib/opencv.js', 'lib/pdf.min.js', 'lib/pdf.worker.min.js', 'lib/pdf-lib.min.js', 'lib/zxing.js', 'lib/zxing.wasm.js',
   'lib/tesseract/tesseract.min.js', 'lib/tesseract/worker.min.js', 'lib/tesseract/core.wasm.js', 'lib/tesseract/Bengali.traineddata'];
 const KEEP = FILES.map(f => new URL(f, self.registration.scope).href);
@@ -29,6 +29,7 @@ self.addEventListener('activate', e => e.waitUntil(caches.open(CACHE).then(async
   Promise.all((await c.keys()).filter(q => !KEEP.includes(q.url)).map(q => c.delete(q))))));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
+  if (new URL(e.request.url).pathname.startsWith('/drive/')) return;      // Google login এর আসা-যাওয়া (functions/drive): এখানে ধরলে redirect ভেঙে যায়
   const url = plain(e.request.url), kept = KEEP.includes(url), page = e.request.mode === 'navigate';
   // Page রাখা কপি থেকে খুললে তার বাকি ফাইলও সেখান থেকে, নইলে পুরোনো page এর সাথে নতুন style.css মিশে যায়
   if (kept && !page && old.has(e.clientId)) return e.respondWith(caches.match(url));

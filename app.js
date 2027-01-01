@@ -65,6 +65,7 @@ function job(work) {
     if (--running) return;
     document.body.classList.remove('busy');
     say([...new Set(troubles)].join(' '));
+    Sync.soon();
   });
   return queue;
 }
@@ -81,23 +82,24 @@ function addFiles(files, target, name) {
     first = d.pages.length;
     making(d);
     say('Opening files…');
-    for (const f of files) {
-      try {
-        if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
-          for await (const { canvas, longPt, i, n } of pdfPages(f)) {
-            say(`Processing page ${i} of ${n}`);
-            await addPage(d, canvas, longPt);
-          }
-        } else {
-          if (files.length > 1) say(`Processing page ${files.indexOf(f) + 1} of ${files.length}`);
-          else say('Processing page…');
-          if (!await addPage(d, await imageToCanvas(f), A4_LONG, f.quad)) troubles.push(NO_EDGE);
-        }
-      } catch (e) { cannotOpen(f, e); }
-    }
+    for (const f of files) await readFile(d, f, files);
     making(null);
     dropEmpty(d);
   }).then(() => editNew(d, d.pages[first]));
+}
+async function readFile(d, f, files) {
+  try {
+    if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
+      for await (const { canvas, longPt, i, n } of pdfPages(f)) {
+        say(`Processing page ${i} of ${n}`);
+        await addPage(d, canvas, longPt);
+      }
+    } else {
+      if (files.length > 1) say(`Processing page ${files.indexOf(f) + 1} of ${files.length}`);
+      else say('Processing page…');
+      if (!await addPage(d, await imageToCanvas(f), A4_LONG, f.quad)) troubles.push(NO_EDGE);
+    }
+  } catch (e) { cannotOpen(f, e); }
 }
 // Scan শেষ হলে নতুন page টি edit screen এ খোলে; user এর মধ্যে অন্য কিছু খুললে নয়
 function editNew(d, id) {
@@ -225,7 +227,7 @@ function stamp() {
 }
 
 function startDoc(name) {
-  const d = { id: newId(), name, time: Date.now(), pages: [], bytes: 0, thumb: null };
+  const d = { id: newId(), name, folder, time: Date.now(), pages: [], bytes: 0, thumb: null };
   docs.unshift(d);
   return d;
 }
@@ -287,6 +289,7 @@ async function showDoc(d) {
   doc = null;
   $('#pages').replaceChildren();
   $('#name').value = d.name;
+  $('[data-page=doc] .top a').href = filesOf(d.folder);
   $('#add-shot').href = '#camera/scan/' + d.id;
   let list;
   do list = await Store.pages(d).catch(() => []); while (list.length && list.length !== d.pages.length);   // এর মধ্যে page যোগ হলে আবার
@@ -397,7 +400,7 @@ async function dropDocs(list, question) {
   job(() => Store.remove(list));
   choose([]);
   renderLists();
-  if (at === 'doc') location.replace('#files');
+  if (at === 'doc') location.replace(filesOf(list[0].folder));
 }
 
 function ask(question, yes = 'Yes, delete') {
@@ -626,16 +629,98 @@ $('#tuner-ok').onclick = () => {
   $('#tuner').close();
 };
 
+// ---------- Folder: এক স্তরের, নাম scan এর ভেতরেই থাকে (d.folder) ----------
+let folder = '';                           // Files পেজে এখন খোলা folder; নতুন scan এখানেই জমা হয়
+let made = [];                             // হাতে বানানো folder এর নাম, যাতে খালি folder ও থাকে
+try { made = JSON.parse(localStorage.getItem('folders')) || []; } catch (e) { console.warn(e); }
+const folderNames = () => [...new Set([...made, ...docs.map(d => d.folder)])].filter(Boolean).sort((a, b) => a.localeCompare(b, 'bn', { numeric: true }));
+const filesOf = name => '#files' + (name ? '/in/' + encodeURIComponent(name) : '');
+function keepFolders(list) {
+  made = list;
+  try { localStorage.setItem('folders', JSON.stringify(made)); } catch (e) { console.warn(e); }
+}
+function moveTo(list, name) {
+  list.forEach(d => { d.folder = name; });
+  job(async () => { for (const d of list) await Store.save(d); });
+  choose([]);
+  renderLists();
+}
+// নাম চাওয়া; ফল: নতুন নাম, বাতিল করলে ''। নামটি Drive ও device এ আসল folder হয়, তাই সেখানে যা চলে না তা বাদ
+function askFolder(title, old = '') {
+  const box = $('#folder'), input = box.querySelector('input'), tell = box.querySelector('.tell');
+  let name = '';
+  $('#folder-title').textContent = title;
+  input.value = old;
+  tell.textContent = '';
+  box.querySelector('form').onsubmit = e => {
+    const want = fileName(input.value).replace(/^[. ]+|[. ]+$/g, ''), low = want.toLowerCase();
+    if (!want) tell.textContent = 'Type a name for the folder.';
+    else if (low === Sync.DATA.toLowerCase() || folderNames().some(f => f !== old && f.toLowerCase() === low)) tell.textContent = 'This name is already used. Type another one.';
+    else { name = want; return; }
+    e.preventDefault();
+  };
+  box.showModal();
+  return new Promise(done => { box.onclose = () => done(name); });
+}
+async function newFolder() {
+  const name = await askFolder('New folder');
+  if (name) keepFolders([...made, name]);
+  return name;
+}
+$('#folder-new').onclick = async () => { if (await newFolder()) renderLists(); };
+$('#folder-pen').onclick = async () => {
+  const old = folder, name = await askFolder('Rename folder', old);
+  if (!name || name === old) return;
+  keepFolders([...made.filter(f => f !== old), name]);
+  moveTo(docs.filter(d => d.folder === old), name);
+  location.replace(filesOf(name));
+};
+$('#folder-del').onclick = async () => {
+  const old = folder, list = docs.filter(d => d.folder === old);
+  if (!await ask(`Delete the folder “${old}”?` + (list.length ? ' The scans in it are kept and move to All scans.' : ''))) return;
+  keepFolders(made.filter(f => f !== old));
+  if (list.length) moveTo(list, '');
+  location.replace('#files');
+};
+$('#move-many').onclick = () => {
+  const box = $('#move'), list = chosen, put = (name, text, kind) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<button>${icon(kind)}<span></span></button>`;
+    li.querySelector('span').textContent = text;
+    li.firstChild.onclick = async () => {
+      box.close();
+      const to = name === null ? await newFolder() : name;
+      if (to || name === '') moveTo(list, to);
+    };
+    return li;
+  };
+  const free = folderNames().filter(f => list.some(d => d.folder !== f));
+  box.querySelector('ul').replaceChildren(put(null, 'New folder', 'folder-new'), ...(list.some(d => d.folder) ? [put('', 'No folder', 'files')] : []), ...free.map(f => put(f, f, 'folder')));
+  box.showModal();
+};
+
 // ---------- তালিকা: Recents ও Files ----------
 let byName = false;
 function renderLists() {
-  const word = $('#find').value.trim().toLowerCase();
-  const found = docs.filter(d => d.name.toLowerCase().includes(word));
+  const word = $('#find').value.trim().toLowerCase(), all = word || USES[location.hash.split('/')[1]];      // খোঁজা বা Tool এর জন্য বাছার সময় সব folder এর scan একসাথে
+  const found = docs.filter(d => (all ? d.name.toLowerCase().includes(word) : (d.folder || '') === folder));
   if (byName) found.sort((a, b) => a.name.localeCompare(b.name, 'bn', { numeric: true }));
   fill($('#recent'), docs.slice(0, 6));
   fill($('#all'), found);
-  $('#none').textContent = word ? 'No scans match this name' : 'No scans yet';
-  $('#total').textContent = `(${found.length})`;
+  $('#none').textContent = word ? 'No scans match this name' : folder ? 'This folder is empty' : docs.length ? 'All your scans are in folders' : 'No scans yet';
+  $('#total').textContent = `(${all || folder ? found.length : docs.length})`;
+  $('#in-folder').hidden = all || !folder;
+  $('#in-folder h2').textContent = folder;
+  $('#list-name').textContent = all || !folder ? 'All scans' : 'Scans';
+  $('#folder-new').hidden = all || !!folder;
+  $('#folders').replaceChildren(...(all || folder ? [] : folderNames()).map(name => {
+    const a = document.createElement('a');
+    a.href = filesOf(name);
+    a.innerHTML = icon('folder') + '<span><b></b><small></small></span>';
+    a.querySelector('b').textContent = name;
+    a.querySelector('small').textContent = count(docs.filter(d => d.folder === name).length, 'scan');
+    return a;
+  }));
   $('#n-docs').textContent = docs.length;
   $('#n-pages').textContent = docs.reduce((t, d) => t + d.pages.length, 0);
   $('#n-size').textContent = mb(docs.reduce((t, d) => t + d.bytes, 0));
@@ -668,7 +753,7 @@ function paintChosen() {
     tick.textContent = i >= 0 ? i + 1 : '';
   });
   $('#chosen').hidden = !chosen.length;
-  $('#chosen b').textContent = chosen.length + ' selected';
+  $('#chosen b').innerHTML = chosen.length + '<span> selected</span>';
   $('#merge').disabled = chosen.length < 2;
 }
 $('#unpick').onclick = () => choose([]);
@@ -778,7 +863,7 @@ $('#apply').onclick = () => {
 $$('dialog .close').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
 $('#policy').onclick = e => { if (running) e.preventDefault(); };      // আলাদা page, তাই scan তৈরির মাঝে গেলে কাজটা হারিয়ে যেত
 
-// ---------- পেজ বদল (#home, #files/<find|tool>, #tools, #me, #doc/<id>, #camera/<scan|id|code>/<doc id>) ----------
+// ---------- পেজ বদল (#home, #files/<find|tool|in>/<folder>, #tools, #me, #doc/<id>, #camera/<scan|id|code>/<doc id>) ----------
 let at = 'home';
 function route() {
   const [name, a, b] = location.hash.slice(1).split('/');
@@ -787,6 +872,9 @@ function route() {
   if (page.dataset.page === 'doc' && !d) return location.replace('#home');
   const last = at;
   at = document.body.dataset.at = page.dataset.page;
+  if (at === 'home' || at === 'tools' || at === 'files') folder = a === 'in' ? decodeURIComponent(b) : '';
+  if (folder && at === 'files' && !folderNames().includes(folder)) return location.replace('#files');
+  if (at === 'files') renderLists();
   $$('[data-page]').forEach(p => { p.hidden = p !== page; });
   $$('#nav a').forEach(l => {
     if (l.hash === '#' + (at === 'doc' ? 'files' : at)) l.setAttribute('aria-current', 'page');
@@ -846,7 +934,7 @@ addEventListener('drop', e => {
 $('#status button').onclick = () => say('');
 
 addEventListener('DOMContentLoaded', async () => {
-  try { docs = (await Store.docs()).sort((a, b) => b.time - a.time); }
+  try { docs = (await Store.docs()).sort((a, b) => b.time - a.time); Sync.start(); }
   catch (e) { console.error(e); say('This browser cannot save scans, so download the PDF when you finish.'); }
   renderLists();
   route();

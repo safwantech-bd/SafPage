@@ -29,15 +29,34 @@
 
     <div class="panel">
       <h2>In short</h2>
-      <p>Your scans stay on your device. SafPage has no accounts, no ads, no analytics and no tracking. Safwan Tech never receives your photos, documents or scans.</p>
+      <p>Your scans stay on your device unless you turn on Sync or share them yourself. SafPage has no ads, no analytics and no tracking. Safwan Tech never receives your photos, documents or scans.</p>
     </div>
 
     <div class="panel">
       <h2>Your scans and files</h2>
-      <p>Photos and PDFs you add are cropped, straightened and cleaned on your device. They are not uploaded to any server.</p>
+      <p>Photos and PDFs you add are cropped, straightened and cleaned on your device. They are not uploaded to any server, except to your own Google Drive if you add your Google account.</p>
       <p>Text Extract, Convert to Word and Convert to Excel also read the text on your device. The text and the files made from it are not saved in the app. They leave the app only when you copy, download or share them.</p>
       <p>Each scan is saved with its original photo, its name, the time it was last changed and anything you add to it, such as text, a drawing or a signature, in the storage of the browser you use. The Android app shows this same website through the browser on your phone, so its scans are kept in that browser’s storage too.</p>
       <p>Anyone who can use the same browser on your device can see your scans.</p>
+    </div>
+
+    <div class="panel">
+      <h2>Sync with Google Drive</h2>
+      <p>This is off until you tap “Add Google account” on the Me page.</p>
+      <ul>
+        <li>Your scans are then copied to a “SafPage” folder in your Google Drive: a PDF of each scan, and the original photos and edits, so that the same scans open on your other devices. This happens while the app is open.</li>
+        <li>The files go straight from your browser to Google. They do not pass through any server of ours.</li>
+        <li>Google lets SafPage see only the files it made itself. It cannot see anything else in your Drive.</li>
+        <li>The app reads your email address from Google to show which account is connected. It is kept only in your browser.</li>
+        <li>Google’s sign-in key is kept in a protected cookie in your browser. About once an hour while you use the app, that cookie passes through our web host, Cloudflare, to get a new short-term key from Google. We do not store it.</li>
+      </ul>
+      <p>To stop, tap “Remove account” on the Me page. This deletes the sign-in key from your browser. You can also remove SafPage’s access in your <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener">Google Account</a>. The copies already in your Drive stay there until you delete them.</p>
+      <p>SafPage’s use of information received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements. It is used only for Sync, and is never sold or used for ads.</p>
+    </div>
+
+    <div class="panel">
+      <h2>Sync with a folder</h2>
+      <p>If you choose a folder on your device, the app saves the same copies there and reads the files in that folder, to find new PDFs and photos. Nothing in it is sent to us. If another app uploads that folder, that app’s privacy policy applies.</p>
     </div>
 
     <div class="panel">
@@ -48,7 +67,7 @@
 
     <div class="panel">
       <h2>Sharing</h2>
-      <p>A file leaves the app only when you download or share it yourself.</p>
+      <p>Apart from Sync, a file leaves the app only when you download or share it yourself.</p>
       <ul>
         <li>On a phone, the file and the scan name go to the app you choose, such as WhatsApp or Gmail.</li>
         <li>On a computer, the file is downloaded and WhatsApp Web or Gmail opens in a new tab. For Gmail, the scan name is filled in as the email subject.</li>
@@ -63,7 +82,7 @@
 
     <div class="panel">
       <h2>Other data on your device</h2>
-      <p>The browser also keeps a copy of the app so that it works without internet, your “Auto capture” choice, the tools you chose for the circle on the Home page, and a note that the opening logo was already shown. The app sets no cookies.</p>
+      <p>The browser also keeps a copy of the app so that it works without internet, your “Auto capture” choice, the tools you chose for the keys on the Home page, the names of your folders, and a note that the opening logo was already shown. If you turn on Sync, it also keeps which account or folder you chose and what was last synced. The only cookies are the ones for Google sign-in described above.</p>
     </div>
 
     <div class="panel">
@@ -73,7 +92,8 @@
         <li>Delete everything with “Delete all scans” on the Me page.</li>
         <li>Clearing this site’s data in your browser also deletes all scans.</li>
       </ul>
-      <p>Removing the app from your phone may not delete the scans, so delete them on the Me page first. We have no copy, so deleted scans cannot be recovered.</p>
+      <p>Removing the app from your phone may not delete the scans, so delete them on the Me page first. We have no copy, so we cannot recover deleted scans.</p>
+      <p>If you use Sync, deleting a scan in the app does not delete its copy. Delete its PDF in your Google Drive or folder, and the app removes the rest of that copy the next time it syncs.</p>
     </div>
 
     <div class="panel">
