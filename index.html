@@ -92,7 +92,8 @@
   <a href="#files"><svg><use href="#i-files"/></svg>Files</a>
   <a href="#tools"><svg><use href="#i-tools"/></svg>Tools</a>
   <a href="#me"><svg><use href="#i-me"/></svg>Me</a>
-  <p class="note"><svg><use href="#i-lock"/></svg>Scans are made on your device. They are uploaded only to your own Google Drive, and only if you add your account.</p>
+  <button class="who" aria-haspopup="dialog" hidden><span class="face" aria-hidden="true"><svg><use href="#i-me"/></svg><i></i><img alt="" hidden></span><span><b></b><small></small></span><svg><use href="#i-right"/></svg></button>
+  <p class="note" hidden><svg><use href="#i-lock"/></svg>Scans are made on your device. They are uploaded only to your own Google Drive, and only if you add your account.</p>
 </nav>
 
 <main>
@@ -218,6 +219,7 @@
   <!-- ========== Me ========== -->
   <section data-page="me" hidden>
     <h1 class="title">Me</h1>
+    <button class="who" aria-haspopup="dialog" hidden><span class="face" aria-hidden="true"><svg><use href="#i-me"/></svg><i></i><img alt="" hidden></span><span><b></b><small></small></span><svg><use href="#i-right"/></svg></button>
     <div class="panel">
       <h2><svg><use href="#i-disk"/></svg>Saved scans</h2>
       <dl><div><dt>Scans</dt><dd id="n-docs"></dd></div><div><dt>Pages</dt><dd id="n-pages"></dd></div><div><dt>Storage</dt><dd id="n-size"></dd></div></dl>
@@ -565,6 +567,30 @@
     <div class="row"><a class="btn main" target="_blank" rel="noopener noreferrer">Open</a><button class="btn">Copy</button><button class="btn">Share</button></div>
   </li>
 </template>
+
+<!-- Customer এর profile। Menu র নিচের বা Me পেজের .who চাপলে খোলে, ভরে sync.js এর paintWho() -->
+<dialog id="profile" aria-labelledby="pf-name">
+  <div>
+    <div class="pass">
+      <span class="face" aria-hidden="true"><svg><use href="#i-me"/></svg><i></i><img alt="" hidden></span>
+      <span><h2 id="pf-name"></h2><small id="pf-mail"></small></span>
+      <button class="ico close" aria-label="Close"><svg><use href="#i-x"/></svg></button>
+      <p id="pf-id"><span><small>Customer ID</small><b></b></span><button class="btn">Copy</button></p>
+    </div>
+    <div id="pf-hello">
+      <p>Sign in to keep a copy of your scans in your own Google Drive, open them on your other devices, and get your own Customer ID.</p>
+      <p>Scans are made on your device. They are uploaded only to your own Google Drive, and only if you add your account.</p>
+    </div>
+    <dl id="pf-more"><div><dt>Customer since</dt><dd></dd></div><div><dt>Scans on this device</dt><dd></dd></div><div><dt>Sync</dt><dd></dd></div></dl>
+    <a id="pf-drive" target="_blank" rel="noopener"><svg><use href="#i-folder"/></svg>SafPage folder in Google Drive</a>
+    <a id="pf-google" href="https://myaccount.google.com/" target="_blank" rel="noopener"><svg><use href="#i-me"/></svg>Google Account</a>
+    <a id="pf-policy" href="privacy.html"><svg><use href="#i-lock"/></svg>Privacy Policy</a>
+    <div class="keys">
+      <form id="pf-login" method="post" action="/drive/login"><button class="btn main"></button></form>
+      <button class="btn" id="pf-out">Sign out</button>
+    </div>
+  </div>
+</dialog>
 
 <dialog id="ask">
   <form method="dialog">

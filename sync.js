@@ -14,7 +14,7 @@ const Sync = (() => {
   const pool = (list, work) => Promise.all([1, 2, 3, 4].map(async () => { while (list.length) await work(list.shift()); }));
   const problem = (text, more) => Object.assign(new Error(text), { text, ...more });
 
-  // place: { kind: 'drive' | 'folder', name, handle, root, docs: { id: শেষ sync এর json }, last, off }
+  // place: { kind: 'drive' | 'folder', name, handle, root, docs: { id: শেষ sync এর json }, last, off, me: { full, photo, code, since } (Drive এর profile) }
   // আলাদা database: scan এর database এর version বদলালে internet ছাড়া খোলা পুরোনো app আর scan পেত না
   let place = null, busy = false, note = '', timer = 0;
   const db = new Promise((done, fail) => {
@@ -69,6 +69,8 @@ const Sync = (() => {
     throw Object.assign(new Error(`Drive ${r.status}: ${why}`), { lost: r.status === 404 });
   }
   const api = async (path, method, body) => (await call(API + 'drive/v3/' + path, method && { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+
+  const about = async () => (await api('about?fields=user(emailAddress,displayName,photoLink)')).user;
 
   async function drive() {
     // অনুমতি শুধু app এর নিজের বানানো ফাইলে (drive.file), তাই এই তালিকায় user এর অন্য কিছু আসে না
@@ -332,11 +334,73 @@ const Sync = (() => {
     $('#sync-now').hidden = !on || place.out;
     $('#sync-now').disabled = busy;
     $('#sync-off').hidden = !on;
-    $('#sync-off').textContent = isDrive ? 'Remove account' : 'Stop';
+    $('#sync-off').textContent = isDrive ? 'Sign out' : 'Stop';
     $('#sync-tip').textContent = isDrive ? 'SafPage can only see the files it made in your Drive, in the “SafPage” folder. Syncing runs while the app is open.'
       : on ? 'Put a PDF or photo in this folder and tap “Sync now” to bring it into SafPage.'
         : canPick ? 'Without an account, you can sync with a folder on this device. Choose an empty folder.' : '';
+    paintWho();
   }
+
+  // ---------- Profile ----------
+  const day = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long' });
+  let shown = null, meeting = false;                              // shown: এখন দেখানো ছবি
+  function paintWho() {
+    const on = place?.kind === 'drive' && !place.off, me = on && place.me || {}, name = on ? me.full || place.name : '';
+    $('#nav .note').hidden = canDrive;                            // যেখানে login চলে না সেখানে আগের লেখা
+    $$('.who').forEach(b => {
+      b.hidden = !canDrive;
+      b.querySelector('b').textContent = name || 'Sign in';
+      b.querySelector('small').textContent = !on ? 'with Google' : place.out ? 'Sign in again' : me.full ? place.name : 'View your profile';
+    });
+    $$('.face').forEach(f => {
+      const img = f.querySelector('img');
+      f.querySelector('i').textContent = [...name].slice(0, 1).join('').toUpperCase();      // ছবি না থাকলে নামের প্রথম অক্ষর
+      img.hidden = !me.photo;
+      if (me.photo && me.photo !== shown) showImage(img, me.photo);
+    });
+    shown = me.photo;
+    $('#pf-name').textContent = name || 'Your profile';
+    $('#pf-mail').textContent = !on ? 'You are not signed in' : me.full ? place.name : '';
+    $('#pf-id b').textContent = me.code || 'Shown when you are online';
+    $('#pf-id button').hidden = !me.code;
+    const [since, scans, sync] = $$('#pf-more dd');
+    since.parentNode.hidden = !me.since;
+    since.textContent = me.since ? day.format(me.since) : '';
+    scans.textContent = docs.length;
+    sync.textContent = $('#sync-say').textContent || 'Not synced yet';
+    $('#pf-hello').hidden = on;
+    $('#pf-id').hidden = $('#pf-more').hidden = $('#pf-google').hidden = $('#pf-out').hidden = !on;
+    $('#pf-drive').hidden = !on || !place.root;
+    $('#pf-drive').href = 'https://drive.google.com/drive/folders/' + place?.root;
+    $('#pf-login').hidden = on && !place.out;
+    $('#pf-login button').textContent = on ? 'Sign in again' : 'Sign in with Google';
+  }
+  // নাম ও ছবি Google থেকে, Customer ID আমাদের server থেকে (এই login টিও সেখানে লেখা হয়)। একটি না এলেও অন্যটি বসে, sync ও চলে
+  async function meet(user) {
+    if (meeting) return;
+    meeting = true;
+    const here = place, add = got => { here.me = { ...here.me, ...got }; if (place === here) { paint(); return keepPlace(); } };
+    add({ full: user.displayName });
+    await Promise.all([
+      fetch(SERVER + '/sync-login', { method: 'POST', headers: { Authorization: 'Bearer ' + token } }).then(r => r.json()).then(add).catch(console.warn),
+      user.photoLink && fetch(user.photoLink.replace(/=s\d+.*$/, '=s192-c'), { referrerPolicy: 'no-referrer' }).then(async r => r.ok && add({ photo: await r.blob() })).catch(console.warn),
+    ]);
+    meeting = false;
+  }
+  $$('.who').forEach(b => {
+    b.onclick = () => {
+      paint();
+      $('#profile').showModal();
+      // Customer ID চালুর আগে login করা, বা তখন server এ পৌঁছানো যায়নি
+      if (place?.kind === 'drive' && !place.off && !place.out && !place.me?.code) about().then(meet).catch(console.warn);
+    };
+  });
+  $('#profile').onclick = e => { if (e.target === e.currentTarget) e.currentTarget.close(); };      // বাইরে চাপ দিলে বন্ধ
+  $('#pf-policy').onclick = $('#policy').onclick;
+  $('#pf-id button').onclick = e => {
+    const b = e.target;
+    navigator.clipboard.writeText(place.me.code).then(() => showOk(b), e => { console.error(e); b.textContent = 'Copy failed'; });
+  };
 
   // আগের জায়গাই আবার দিলে কোন scan আগে থেকে মেলানো তা মনে থাকে। এই device এ মোছা scan তখন আবার আসে
   async function join(next, same) {
@@ -346,7 +410,7 @@ const Sync = (() => {
     await keepPlace();
     return run(true);
   }
-  $('#sync-login').onsubmit = e => { if (running) e.preventDefault(); };      // Google এর পাতায় গেলে তৈরি হতে থাকা scan হারিয়ে যেত
+  $('#sync-login').onsubmit = $('#pf-login').onsubmit = e => { if (running) e.preventDefault(); };      // Google এর পাতায় গেলে তৈরি হতে থাকা scan হারিয়ে যেত
   $('#sync-pick').onclick = async () => {
     let handle;
     try { handle = await showDirectoryPicker({ id: 'safpage', mode: 'readwrite' }); }
@@ -354,10 +418,12 @@ const Sync = (() => {
     join({ kind: 'folder', name: handle.name, handle }, place?.handle && await handle.isSameEntry(place.handle));
   };
   $('#sync-now').onclick = () => run(true);
-  $('#sync-off').onclick = async () => {
+  $('#sync-off').onclick = $('#pf-out').onclick = async () => {
     const isDrive = place.kind === 'drive';
-    if (!await ask(`Stop syncing with ${isDrive ? 'Google Drive' : `“${place.name}”`}? Your scans stay here, and the copies stay there.`, isDrive ? 'Remove' : 'Stop')) return;
-    place = { ...place, off: true };
+    $('#profile').close();
+    if (!await (isDrive ? ask('Sign out? Syncing stops. Your scans stay in this browser, and the copies stay in your Google Drive.', 'Sign out')
+      : ask(`Stop syncing with “${place.name}”? Your scans stay here, and the copies stay there.`, 'Stop'))) return;
+    place = { ...place, off: true, me: null };
     until = 0;
     await keepPlace();
     if (isDrive) fetch('/drive/logout', { method: 'POST' }).catch(console.error);
@@ -373,9 +439,10 @@ const Sync = (() => {
     if (back === 'off') say('Adding a Google account is not ready yet. Please try again later.');
     if (back === 'ok') {
       try {
-        const name = (await api('about?fields=user(emailAddress)')).user.emailAddress;
-        fetch(SERVER + '/sync-login', { method: 'POST', headers: { Authorization: 'Bearer ' + token } }).catch(console.warn);       // না পৌঁছালেও sync চলে
-        if (place?.kind === 'drive' && !place.off) Object.assign(place, { name, out: false }); else return join({ kind: 'drive', name }, place?.kind === 'drive');
+        const user = await about(), name = user.emailAddress, had = place?.kind === 'drive', on = had && !place.off;
+        const joined = on ? Object.assign(place, { name, out: false, me: name === place.name ? place.me : null }) : join({ kind: 'drive', name }, had);
+        meet(user);
+        if (!on) return joined;
       } catch (e) { console.error(e); return say(e.text || 'Google Drive could not be reached. Try again.'); }
     }
     run();

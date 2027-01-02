@@ -42,7 +42,7 @@ svg { width: 24px; height: 24px; flex: none; color: var(--c, currentColor); }
 .s { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .w { stroke: var(--hole, #fff); stroke-width: 1.8; }
 :focus-visible { outline: 3px solid var(--ring, var(--teal)); outline-offset: 2px; }
-#nav, .cam, dialog.full, #status, .panel:has(dl) { --ring: var(--ivory); }
+#nav, .cam, dialog.full, #status, .pass, .panel:has(dl) { --ring: var(--ivory); }
 
 /* ---------- কাঠামো ---------- */
 main { max-width: 1120px; margin: 0 auto; padding: env(safe-area-inset-top) var(--side) calc(var(--under) + 24px); }
@@ -73,7 +73,7 @@ body:not([data-at=home]) #nav { --fab: 88px; }                   /* Home এ Sca
 #nav a:active svg { transform: scale(.85); }
 #nav a[aria-current] svg { --hole: var(--ivory); --c: var(--teal); animation: hop .4s var(--spring); }
 @keyframes hop { from { transform: scale(.72); } }
-#nav .brand, #nav .note { display: none; }
+#nav .brand, #nav .note, #nav .who { display: none; }
 [data-at=doc] #nav, [data-at=camera] #nav { display: none; }
 
 .top { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; margin: 0 calc(-1 * var(--side)) 8px; padding: 8px var(--side); background: var(--ivory); }
@@ -330,7 +330,7 @@ p.group { margin-top: 16px; color: var(--soft); }
 .bar { z-index: 4; justify-content: center; }
 .bar .btn { flex: 1; padding: 0 8px; }
 .bar .main { flex: 1.9; }
-.bar .btn:not(.main), .panel:has(dl) .btn { --tint: var(--veil); box-shadow: inset 0 0 0 1.5px var(--ivory); }
+.bar .btn:not(.main), .pass .btn, .panel:has(dl) .btn { --tint: var(--veil); box-shadow: inset 0 0 0 1.5px var(--ivory); }
 .bar .btn.ok { background: var(--ivory) !important; color: var(--teal) !important; }
 #chosen { z-index: 6; gap: 0; padding-left: 0; padding-right: 8px; }
 #chosen b { flex: 1; font-weight: 600; white-space: nowrap; }
@@ -413,8 +413,8 @@ dialog.full[open] { display: flex; flex-direction: column; animation: fade .2s; 
 #view .stage { overflow: auto; padding: 16px; align-items: flex-start; }
 #view .stage img { max-width: min(1100px, 100%); max-height: none; }
 .row { display: flex; gap: 8px; justify-content: center; padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); }
-#ask, #share, #source, #codes, dialog.small { border-radius: 16px; background: var(--face); box-shadow: var(--lift); color: var(--teal); }
-#ask::backdrop, #share::backdrop, #source::backdrop, #codes::backdrop, dialog.small::backdrop { background: #0a2e38b3; }
+#ask, #share, #source, #codes, #profile, dialog.small { border-radius: 16px; background: var(--face); box-shadow: var(--lift); color: var(--teal); }
+#ask::backdrop, #share::backdrop, #source::backdrop, #codes::backdrop, #profile::backdrop, dialog.small::backdrop { background: #0a2e38b3; }
 #ask { width: min(360px, calc(100vw - 32px)); padding: 24px; }
 #ask p { font-weight: 600; overflow-wrap: anywhere; }
 #ask .row { padding: 24px 0 0; }
@@ -557,6 +557,39 @@ dialog.small { width: min(424px, calc(100vw - 32px)); max-height: calc(100dvh - 
 #split .switch button, #compress .switch button { flex: 1; min-width: 0; }
 .small .tell { min-height: 20px; margin-top: 8px; color: var(--teal); overflow-wrap: anywhere; }
 
+/* ---------- Profile: computer এ menu র নিচে, ফোনে Me পেজে ---------- */
+.who { display: flex; align-items: center; gap: 16px; width: 100%; margin-top: 32px; padding: 16px; border-radius: 16px; background: var(--face); box-shadow: var(--edge); text-align: left; transition: background-color .2s; }
+.who > span:not(.face), .pass > span:not(.face) { flex: 1; min-width: 0; }
+.who :is(b, small), .pass > span > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who b { font-size: var(--text); line-height: 24px; }
+:is(.who b, .pass h2) { margin-top: -4px; padding-top: 4px; }          /* নইলে বাংলার ি ও ী এর উপরটা কাটে */
+.who small, .pass small { font-weight: 500; line-height: 20px; }
+.face { display: grid; place-items: center; width: 48px; height: 48px; flex: none; overflow: hidden; border-radius: 50%; background: var(--teal); color: var(--ivory); }
+.face > * { grid-area: 1 / 1; }
+.face i { font: 700 var(--text)/24px var(--sans); }
+.face:has(i:not(:empty)) svg { display: none; }
+.face img { width: 100%; height: 100%; object-fit: cover; }
+:is(#nav, .pass) .face { background: var(--ivory); color: var(--teal); }
+#profile { width: min(424px, calc(100vw - 2 * var(--gap))); max-width: none; margin: auto auto var(--low); padding: 0; }
+#profile > div { padding: 8px 8px 16px; }
+.pass { --hole: var(--teal); display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px; border-radius: 8px; background: var(--teal); color: var(--ivory); }
+.pass .ico { margin: -16px -16px 0 -16px; align-self: start; }
+.pass small { color: var(--mist); }
+#pf-id { display: flex; align-items: center; gap: 16px; width: 100%; padding-top: 16px; box-shadow: inset 0 1px var(--veil); }
+#pf-id span { flex: 1; }
+#pf-id :is(small, b) { display: block; }
+#pf-hello { padding: 16px 8px 8px; }
+#pf-hello p + p { margin-top: 8px; color: var(--soft); font-size: var(--label); line-height: 20px; }
+#pf-more { margin: 8px; }
+#pf-more div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; box-shadow: inset 0 -1px var(--line); font-size: var(--label); line-height: 24px; }
+#pf-more dt { flex: none; color: var(--soft); }
+#pf-more dd { font-weight: 600; text-align: right; }
+#profile a { display: flex; align-items: center; gap: 16px; min-height: 48px; padding: 0 8px; border-radius: 8px; font-size: var(--label); font-weight: 600; transition: background-color .2s; }
+#profile a:active { background: var(--tint); }
+#profile .keys { margin: 8px 8px 0; }
+#profile .keys > * { flex: 1; }
+#pf-login .btn { width: 100%; }
+
 /* ---------- কম্পিউটার ও ফোনের পার্থক্য ---------- */
 @media (hover: hover) and (pointer: fine) {   /* mouse থাকলে camera বাটন লাগে না */
   .touch { display: none !important; }
@@ -570,7 +603,8 @@ dialog.small { width: min(424px, calc(100vw - 32px)); max-height: calc(100dvh - 
   .core:hover svg { transform: scale(1.12); }
   .btn.main.bad:hover:not(:active) { background: #c5332a; box-shadow: none; }
   :is(dialog.full, #cam-off) .btn:not(.main):hover { background: #fbf2e73d; }
-  .ico:hover, .tools button:hover { background: var(--tint); }
+  .ico:hover, .tools button:hover, #profile a:hover { background: var(--tint); }
+  :is(#nav .who, .pass .ico):hover { background: #fbf2e73d; }
   .switch button:not([aria-pressed=true]):hover { background: var(--tint); }
   #edit .switch button:not([aria-pressed=true]):hover, .acts button:not([aria-pressed=true]):hover, .edit-top .ico:hover:enabled, .flip .ico:hover:enabled, :is(#status, #chosen) .ico:hover { background: var(--veil); }
   :is(.cam .ico, #auto):not([aria-pressed=true]):hover { background: #fbf2e73d; }
@@ -624,7 +658,7 @@ dialog.small { width: min(424px, calc(100vw - 32px)); max-height: calc(100dvh - 
   .add .btn { flex: 0 0 auto; }
   .bar .btn { flex: 0 1 152px; }
   .bar .main { flex: 0 1 224px; }
-  #share, #source, #codes { margin: auto; }
+  #share, #source, #codes, #profile { margin: auto; }
 }
 
 @media (min-width: 900px) {
@@ -639,6 +673,12 @@ dialog.small { width: min(424px, calc(100vw - 32px)); max-height: calc(100dvh - 
   #nav .brand img { height: 32px; }
   #nav .brand small { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--mist); line-height: 24px; }
   #nav .brand small img { height: 16px; }
+  main .who { display: none; }
+  #nav .who { display: flex; gap: 8px; margin-top: auto; padding: 8px; border-radius: 8px; background: var(--veil); box-shadow: none; }
+  #nav .who b { font-size: var(--label); line-height: 20px; }
+  #nav .who small { color: var(--mist); }
+  #nav .face { width: 40px; height: 40px; }
+  #profile { width: 376px; max-height: calc(100dvh - 112px); margin: auto auto 96px 16px; }      /* ঠিক নিজের বাটনের উপরে */
   #nav .note { display: flex; gap: 8px; margin-top: auto; padding: 0 16px; color: var(--mist); font-size: var(--label); line-height: 20px; }
   main { padding-bottom: 32px; }
   [data-at=doc] main, body:has(#chosen:not([hidden])) main { padding-bottom: calc(var(--under) + 32px); }

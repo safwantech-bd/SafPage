@@ -30,7 +30,7 @@
     <div class="panel">
       <h2>In short</h2>
       <p>Your scans stay on your device unless you turn on Sync or share them yourself. SafPage has no ads, no analytics and no tracking. Safwan Tech never receives your photos, documents or scans.</p>
-      <p>When you sign in with Google, we keep your name, email, sign-in times, browser and rough location (city and country). Your scans are never sent to us.</p>
+      <p>When you sign in with Google, we give you a Customer ID and keep it with your name, email, sign-in times, browser and rough location (city and country). Your scans are never sent to us.</p>
     </div>
 
     <div class="panel">
@@ -43,23 +43,25 @@
 
     <div class="panel">
       <h2>Sync with Google Drive</h2>
-      <p>This is off until you tap “Add Google account” on the Me page.</p>
+      <p>This is off until you tap “Add Google account” on the Me page or “Sign in with Google” in your profile.</p>
       <ul>
         <li>Your scans are then copied to a “SafPage” folder in your Google Drive: a PDF of each scan, and the original photos and edits, so that the same scans open on your other devices. This happens while the app is open.</li>
         <li>The files go straight from your browser to Google. They do not pass through any server of ours.</li>
         <li>Google lets SafPage see only the files it made itself. It cannot see anything else in your Drive.</li>
-        <li>The app reads your email address from Google to show which account is connected.</li>
+        <li>The app reads your name, email address and profile picture from Google to show your profile. We do not store the picture: it is kept only in your browser.</li>
         <li>Google’s sign-in key is kept in a protected cookie in your browser. About once an hour while you use the app, that cookie passes through our web host, Cloudflare, to get a new short-term key from Google. We do not store it.</li>
       </ul>
-      <p>Each time you sign in with “Add Google account” or “Sign in again”, our server, kept at Cloudflare, uses that short-term key once to ask Google who signed in, and stores:</p>
+      <p>Each time you sign in, our server, kept at Cloudflare, uses that short-term key once to ask Google who signed in, and stores:</p>
       <ul>
         <li>your name, your email address and the ID number Google Drive uses for you</li>
+        <li>your Customer ID, a random number we make for you the first time. You can see it in your profile.</li>
         <li>the time you signed in</li>
         <li>the type of device and browser, such as “Android, Chrome”</li>
         <li>the city and country, estimated from your internet connection. We do not store your IP address.</li>
       </ul>
+      <p>If our server could not be reached then, or you signed in before Customer IDs existed, this happens when you open your profile.</p>
       <p>We use this only to know who uses SafPage. Only Safwan Tech can see it, and your scans are never part of it. We keep it until you ask us to delete it: write to us from the same email address.</p>
-      <p>To stop, tap “Remove account” on the Me page. This deletes the sign-in key from your browser. You can also remove SafPage’s access in your <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener">Google Account</a>. The copies already in your Drive stay there until you delete them, and the record of your sign-ins stays until you ask us to delete it.</p>
+      <p>To stop, tap “Sign out” in your profile or on the Me page. This deletes the sign-in key and your profile picture from your browser. You can also remove SafPage’s access in your <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener">Google Account</a>. The copies already in your Drive stay there until you delete them, and the record of your sign-ins stays until you ask us to delete it.</p>
       <p>SafPage’s use of information received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>. It is used only for Sync and for the record of sign-ins described above, and is never sold, shared or used for ads.</p>
     </div>
 
@@ -91,7 +93,7 @@
 
     <div class="panel">
       <h2>Other data on your device</h2>
-      <p>The browser also keeps a copy of the app so that it works without internet, your “Auto capture” choice, the tools you chose for the keys on the Home page, the names of your folders, and a note that the opening logo was already shown. If you turn on Sync, it also keeps which account or folder you chose and what was last synced. The only cookies are the ones for Google sign-in described above.</p>
+      <p>The browser also keeps a copy of the app so that it works without internet, your “Auto capture” choice, the tools you chose for the keys on the Home page, the names of your folders, and a note that the opening logo was already shown. If you turn on Sync, it also keeps which account or folder you chose, your profile (name, picture and Customer ID) and what was last synced. The only cookies are the ones for Google sign-in described above.</p>
     </div>
 
     <div class="panel">
