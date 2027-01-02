@@ -14,7 +14,8 @@ const Sync = (() => {
   const pool = (list, work) => Promise.all([1, 2, 3, 4].map(async () => { while (list.length) await work(list.shift()); }));
   const problem = (text, more) => Object.assign(new Error(text), { text, ...more });
 
-  // place: { kind: 'drive' | 'folder', name, handle, root, docs: { id: শেষ sync এর json }, last, off, me: { full, photo, code, since } (Drive এর profile) }
+  // place: { kind: 'drive' | 'folder', name, handle, root, docs: { id: শেষ sync এর json }, last, off, me: { full, photo, code, since } (Drive এর profile),
+  //   of: { scan এর id: [কোন কোন Google account এর] } (account বদলালে তবেই লেখা হয়), who: শেষ Google account, folder এ sync করলেও মনে থাকে }
   // আলাদা database: scan এর database এর version বদলালে internet ছাড়া খোলা পুরোনো app আর scan পেত না
   let place = null, busy = false, note = '', timer = 0;
   const db = new Promise((done, fail) => {
@@ -29,6 +30,26 @@ const Sync = (() => {
     return new Promise((done, fail) => { q.onsuccess = () => done(q.result); q.onerror = () => fail(q.error); });
   };
   const keepPlace = () => kv('readwrite', s => s.put(place, 'place'));
+
+  // একই browser এ একাধিক Google account: একজনের scan যেন অন্যজনের Drive এ না যায়
+  const account = () => (place?.kind === 'drive' ? place.name : place?.who);
+  const foreign = d => place.kind === 'drive' && !!place.of?.[d.id] && !place.of[d.id].includes(place.name);
+  // নতুন জায়গায় যাওয়ার আগে। আগের account এ sync হওয়া scan তার; account বদলালে এখানকার বাকি scan ও তার ধরা হয়
+  function owners(next) {
+    const last = account(), of = {};
+    for (const { id } of docs) {
+      const its = place?.of?.[id] || (last && (next !== last || place.kind === 'drive' && place.docs[id]) ? [last] : null);
+      if (its) of[id] = its;
+    }
+    return of;
+  }
+  async function addOthers() {
+    const list = docs.filter(foreign), n = list.length;
+    if (!n || !await ask(`${count(n, 'scan')} ${n > 1 ? 'were' : 'was'} already in this browser. Copy ${n > 1 ? 'them' : 'it'} to the Google Drive of ${place.name} too? If ${n > 1 ? 'they belong' : 'it belongs'} to someone else, choose No.`, 'Copy')) return;
+    list.forEach(d => { place.of[d.id] = [...place.of[d.id], place.name]; });
+    await keepPlace();
+    soon();
+  }
 
   // ---------- page এর একটি ফাইল: [লেখার মাপ][লেখা][ছবিগুলো] ----------
   function pack(page) {
@@ -250,7 +271,7 @@ const Sync = (() => {
     const mine = new Map(docs.map(d => [d.id, d])), todo = [];
     for (const id of new Set([...mine.keys(), ...there.keys()])) {
       const d = mine.get(id), m = there.get(id), was = base[id], now = d && revOf(d);
-      if (late.has(id)) continue;
+      if (late.has(id) || (d && foreign(d))) continue;
       if (!d) { if (!was) todo.push([id, () => pull(m)]); }       // was আছে অথচ d নেই: এই device এ মোছা, তাই আর আনা হয় না
       else if (!m) { if (was?.rev !== now) todo.push([id, () => push(d)]); }      // একই rev: PDF ওখান থেকে মোছা
       else if (m.rev === now) base[id] = m;
@@ -314,7 +335,7 @@ const Sync = (() => {
     busy = false;
     paint();
   }
-  const waiting = () => place && !place.off && docs.some(d => d.pages.length && place.docs[d.id]?.rev !== revOf(d));
+  const waiting = () => place && !place.off && docs.some(d => d.pages.length && !foreign(d) && place.docs[d.id]?.rev !== revOf(d));
   function soon() {                                               // পরপর অনেক বদল হলে শেষটার পরে একবার
     clearTimeout(timer);
     timer = waiting() ? setTimeout(() => { timer = 0; if (busy) soon(); else run(); }, 8000) : 0;
@@ -323,7 +344,7 @@ const Sync = (() => {
 
   // ---------- Me পেজ ----------
   function paint() {
-    const on = place && !place.off, isDrive = on && place.kind === 'drive';
+    const on = place && !place.off, isDrive = on && place.kind === 'drive', left = isDrive ? docs.filter(foreign).length : 0;
     $('#sync-what').textContent = on ? `${isDrive ? 'Google Drive' : 'Folder on this device'}: ${place.name}` : canDrive
       ? 'Your scans are only in this browser now. Add your Google account to copy them to your Google Drive automatically, and to see them on your other devices.'
       : 'Your scans are only in this browser now. To copy them to your Google Drive, open SafPage at safpage.pages.dev.';
@@ -333,9 +354,11 @@ const Sync = (() => {
     $('#sync-pick').hidden = !canPick || on;
     $('#sync-now').hidden = !on || place.out;
     $('#sync-now').disabled = busy;
+    $('#sync-add').hidden = !left;
+    $('#sync-add').textContent = `Add ${count(left, 'more scan')}`;
     $('#sync-off').hidden = !on;
     $('#sync-off').textContent = isDrive ? 'Sign out' : 'Stop';
-    $('#sync-tip').textContent = isDrive ? 'SafPage can only see the files it made in your Drive, in the “SafPage” folder. Syncing runs while the app is open.'
+    $('#sync-tip').textContent = isDrive ? (left ? `${count(left, 'scan')} in this browser ${left > 1 ? 'are' : 'is'} not part of this account, so ${left > 1 ? 'they are' : 'it is'} not synced. ` : '') + 'SafPage can only see the files it made in your Drive, in the “SafPage” folder. Syncing runs while the app is open.'
       : on ? 'Put a PDF or photo in this folder and tap “Sync now” to bring it into SafPage.'
         : canPick ? 'Without an account, you can sync with a folder on this device. Choose an empty folder.' : '';
     paintWho();
@@ -405,7 +428,7 @@ const Sync = (() => {
   // আগের জায়গাই আবার দিলে কোন scan আগে থেকে মেলানো তা মনে থাকে। এই device এ মোছা scan তখন আবার আসে
   async function join(next, same) {
     const docsThere = same ? Object.fromEntries(Object.entries(place.docs).filter(([id]) => docs.some(d => d.id === id))) : {};
-    place = { ...next, root: same ? place.root : undefined, docs: docsThere };
+    place = { ...next, root: same ? place.root : undefined, docs: docsThere, of: owners(next.kind === 'drive' ? next.name : account()), who: account() };
     note = '';
     await keepPlace();
     return run(true);
@@ -418,6 +441,7 @@ const Sync = (() => {
     join({ kind: 'folder', name: handle.name, handle }, place?.handle && await handle.isSameEntry(place.handle));
   };
   $('#sync-now').onclick = () => run(true);
+  $('#sync-add').onclick = addOthers;
   $('#sync-off').onclick = $('#pf-out').onclick = async () => {
     const isDrive = place.kind === 'drive';
     $('#profile').close();
@@ -439,9 +463,10 @@ const Sync = (() => {
     if (back === 'off') say('Adding a Google account is not ready yet. Please try again later.');
     if (back === 'ok') {
       try {
-        const user = await about(), name = user.emailAddress, had = place?.kind === 'drive', on = had && !place.off;
-        const joined = on ? Object.assign(place, { name, out: false, me: name === place.name ? place.me : null }) : join({ kind: 'drive', name }, had);
+        const user = await about(), name = user.emailAddress, same = place?.kind === 'drive' && place.name === name, on = same && !place.off;
+        const joined = on ? Object.assign(place, { out: false }) : join({ kind: 'drive', name }, same);
         meet(user);
+        if (!same) addOthers();
         if (!on) return joined;
       } catch (e) { console.error(e); return say(e.text || 'Google Drive could not be reached. Try again.'); }
     }
