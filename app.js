@@ -15,7 +15,7 @@ const cvReady = new Promise((done, fail) => {
   s.src = 'lib/opencv.js';
   s.onload = () => (cv.Mat ? done() : (cv.onRuntimeInitialized = () => done()));
   s.onerror = () => fail(new Error('lib/opencv.js not found'));
-  setTimeout(() => document.head.append(s), $('#splash') ? 2600 : 0);      // শুরুর ঢাকনা ও আলো চলার সময় load হলে সেটা আটকে যায়
+  setTimeout(() => document.head.append(s), $('#splash') ? 2600 : 0);      // শুরুর পর্দা ও আলো চলার সময় load হলে সেটা আটকে যায়
 });
 
 let docs = [];                             // জমা থাকা সব scan, নতুনটা আগে (গঠন store.js এ)
@@ -1019,7 +1019,7 @@ function magnify(i) {
     lens.moveTo(size / 2, size / 2);
     lens.lineTo(size / 2 + (u - x) * b.width * k, size / 2 + (v - y) * b.height * k);
   }
-  Object.assign(lens, { strokeStyle: '#19d3a5', lineWidth: 6 });
+  Object.assign(lens, { strokeStyle: '#2f9e44', lineWidth: 6 });
   lens.stroke();
 }
 dots.forEach((dot, i) => {
@@ -1071,7 +1071,7 @@ function route() {
     if (l.hash === '#' + (at === 'doc' ? 'files' : at)) l.setAttribute('aria-current', 'page');
     else l.removeAttribute('aria-current');
   });
-  $('meta[name=theme-color]').content = at === 'camera' ? '#000000' : '#d8d8d3';
+  $('meta[name=theme-color]').content = at === 'camera' ? '#000000' : '#eef3e6';
   scrollTo(0, 0);
   choose([]);
   if (last === 'camera') { Camera.close(); retake = null; }

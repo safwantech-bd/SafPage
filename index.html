@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#d8d8d3">
+<meta name="theme-color" content="#eef3e6">
 <meta name="description" content="The scanner that lives in your pocket. Scan, clean and share documents. Everything runs on your device.">
 <meta name="author" content="Safwan Tech">
 <meta name="google-site-verification" content="CjkURbcCgewoEQO2592J0__VfVOILQVgO89atcDouic">
@@ -11,6 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="logo.svg">
 <link rel="apple-touch-icon" href="logo-frame-512.png">
+<link rel="stylesheet" href="font.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-at="home">
@@ -76,10 +77,10 @@
   <symbol id="i-size" viewBox="0 0 24 24"><path d="M9 5H5v4m0-4 14 14m0-4v4h-4" class="s"/></symbol>
 </svg>
 
-<!-- app খোলার সময় scanner এর ঢাকনা উঠে আলো একবার পুরো পাতা পার হয়; এক session এ একবার, শুধু Home এ -->
+<!-- app খোলার সময় গাঢ় পর্দায় logo, তারপর আলো উপর থেকে নেমে পুরো পেজ বের করে; এক session এ একবার, শুধু Home এ -->
 <div id="splash" aria-hidden="true">
-  <div class="dark"></div>
-  <div class="lid"><div><img src="safpage.svg" alt="" decoding="sync"><p>The scanner that lives in your pocket.</p></div><b></b></div>
+  <div class="cover"><div><img src="safpage-white.svg" alt="" decoding="sync"><p>The scanner that lives in your pocket.</p></div></div>
+  <i class="sweep"></i>
 </div>
 <script>
   try { if (sessionStorage.opened || !/^(#home)?$/.test(location.hash)) document.getElementById('splash').remove(); else document.documentElement.className = 'boot'; sessionStorage.opened = 1; } catch {}
@@ -103,9 +104,8 @@
     </div>
 
     <div class="hero">
-      <!-- কাচ: কাগজ বাঁকা ও ময়লা থাকে, আলো পার হলে সোজা ও সাফ (motion.js এর pass) -->
+      <!-- মঞ্চ: কাগজ বাঁকা ও ময়লা থাকে, আলো পার হলে সোজা ও সাফ (motion.js এর pass) -->
       <div class="bed">
-        <div class="rule" aria-hidden="true"></div><div class="rule side" aria-hidden="true"></div>
         <div class="glass">
           <div class="leaf">
             <p class="big"><span>The scanner </span><span>that lives in </span><span>your pocket.</span></p>
@@ -121,10 +121,10 @@
         </div>
       </div>
       <div id="hub">
-        <canvas id="lcd" width="476" height="64" aria-hidden="true"></canvas>
-        <button id="tune" aria-label="Change the tools on these keys"><svg><use href="#i-pen"/></svg>Edit</button>
         <a class="orb core" href="#camera/scan" aria-label="Smart Scan"><svg><use href="#i-scan"/></svg>Scan</a>
+        <p id="lcd" aria-hidden="true"><i></i><b></b><span></span></p>
         <button class="orb"></button><button class="orb"></button><button class="orb"></button><button class="orb"></button><button class="orb"></button>
+        <button id="tune" aria-label="Change the tools on these keys"><svg><use href="#i-pen"/></svg>Edit</button>
       </div>
       <div class="chips">
         <button class="btn" data-pick="pdf"><svg><use href="#i-jpg"/></svg>PDF to Images</button>
