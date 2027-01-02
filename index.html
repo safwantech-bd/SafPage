@@ -206,6 +206,16 @@
   <!-- ========== Me ========== -->
   <section data-page="me" hidden>
     <h1 class="title">Me</h1>
+    <div class="panel" id="account" hidden>
+      <h2><svg><use href="#i-me"/></svg>Account</h2>
+      <p id="account-who"></p>
+      <div class="keys">
+        <button class="btn main" id="account-in">Sign in with Google</button>
+        <button class="btn" id="account-out">Sign out</button>
+        <button class="btn bad" id="account-del">Delete account</button>
+      </div>
+      <p id="account-tip">When you sign in, we keep your name, email, sign-in times, browser, and rough location (city and country). Your scans are never sent to us.</p>
+    </div>
     <div class="panel">
       <h2><svg><use href="#i-disk"/></svg>Saved scans</h2>
       <dl><div><dt>Scans</dt><dd id="n-docs"></dd></div><div><dt>Pages</dt><dd id="n-pages"></dd></div><div><dt>Storage</dt><dd id="n-size"></dd></div></dl>
@@ -576,6 +586,7 @@
 <script src="text.js" defer></script>
 <script src="convert.js" defer></script>
 <script src="sync.js" defer></script>
+<script src="account.js" defer></script>
 <script src="motion.js" defer></script>
 </body>
 </html>
