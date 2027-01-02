@@ -325,7 +325,7 @@ const Sync = (() => {
       ? 'Your scans are only in this browser now. Add your Google account to copy them to your Google Drive automatically, and to see them on your other devices.'
       : 'Your scans are only in this browser now. To copy them to your Google Drive, open SafPage at safpage.pages.dev.';
     $('#sync-say').textContent = !on ? '' : note || (waiting() ? 'New changes will be synced in a moment.' : place.last ? 'Last synced ' + date.format(place.last) : '');
-    $('#sync-login').hidden = $('#sync-keep').hidden = !canDrive || (isDrive && !place.out);
+    $('#sync-login').hidden = !canDrive || (isDrive && !place.out);
     $('#sync-login button').textContent = isDrive ? 'Sign in again' : 'Add Google account';
     $('#sync-pick').hidden = !canPick || on;
     $('#sync-now').hidden = !on || place.out;
