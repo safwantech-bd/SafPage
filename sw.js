@@ -1,8 +1,9 @@
 // Offline এ চলার জন্য: internet থাকলে নতুন ফাইল, না থাকলে বা সাড়া না দিলে আগে রাখা কপি।
 // no-cache: browser এর জমা কপি বদলেছে কি না প্রতিবার server কে জিজ্ঞাসা করে। নইলে upload এর পর ১০ মিনিট নতুন page এর সাথে পুরোনো style.css মিশে যায়
-const CACHE = 's-scanner', FILES = ['./', 'font.css', 'style.css', 'scan.js', 'pdf.js', 'store.js', 'app.js', 'edit.js', 'code.js', 'code128.js', 'camera.js', 'pdf-tools.js', 'text.js', 'convert.js', 'sync.js', 'motion.js', 'manifest.webmanifest', 'logo.svg', 'logo-frame-512.png', 'logo-frame-192.png', 'logo-frame-mask-512.png', 'logo-frame-mask-192.png', 'safpage.svg', 'safpage-white.svg', 'safwan-tech.svg', 'privacy.html',
-  'lib/opencv.js', 'lib/pdf.min.js', 'lib/pdf.worker.min.js', 'lib/pdf-lib.min.js', 'lib/zxing.js', 'lib/zxing.wasm.js',
+const CACHE = 's-scanner', FILES = ['./', 'font.css', 'style.css', 'hero.svg', 'scan.js', 'pdf.js', 'store.js', 'app.js', 'edit.js', 'code.js', 'code128.js', 'camera.js', 'pdf-tools.js', 'text.js', 'convert.js', 'sync.js', 'motion.js', 'manifest.webmanifest', 'logo.svg', 'logo-frame-512.png', 'logo-frame-192.png', 'logo-frame-mask-512.png', 'logo-frame-mask-192.png', 'safpage.svg', 'safpage-white.svg', 'safwan-tech.svg', 'safwan-tech-white.svg', 'privacy.html',
+  'lib/gsap.js', 'lib/opencv.js', 'lib/pdf.min.js', 'lib/pdf.worker.min.js', 'lib/pdf-lib.min.js', 'lib/zxing.js', 'lib/zxing.wasm.js',
   'lib/tesseract/tesseract.min.js', 'lib/tesseract/worker.min.js', 'lib/tesseract/core.wasm.js', 'lib/tesseract/Bengali.traineddata'];
+// hero.js ও lib/three.js ইচ্ছা করেই নেই: ফোনে লাগে না, তাই ফোন যেন ওই ০.৬ MB না নামায়। Computer এ offline থাকলে স্থির ছবিটাই দেখা যায়
 const KEEP = FILES.map(f => new URL(f, self.registration.scope).href);
 const plain = url => url.replace(/[?#].*$/, '').replace(/\/index\.html$/, '/');       // ?x=1 সহ খুললেও একই ফাইল, তাই একটিই কপি
 

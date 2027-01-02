@@ -93,7 +93,7 @@ const Code = (() => {
       li.querySelector('b').textContent = text;
       open.hidden = !/^(https?|mailto|tel):/i.test(text);        // অন্য ধরনের link (যেমন javascript:) খোলা নিরাপদ নয়
       if (!open.hidden) open.href = text;
-      copy.onclick = () => navigator.clipboard.writeText(text).then(() => { copy.textContent = 'Copied'; }, e => { console.error(e); copy.textContent = 'Copy failed'; });
+      copy.onclick = () => navigator.clipboard.writeText(text).then(() => { copy.textContent = 'Copied'; showOk(copy); }, e => { console.error(e); copy.textContent = 'Copy failed'; });
       share.hidden = !navigator.share;
       share.onclick = () => navigator.share({ text }).catch(e => { if (e.name !== 'AbortError') console.error(e); });
       return li;

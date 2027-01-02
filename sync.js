@@ -303,6 +303,7 @@ const Sync = (() => {
       note = '';
       await navigator.locks.request('safpage-sync', { ifAvailable: true }, lock => lock && work(byHand));       // দুটি tab একসাথে নয়
       if (place) place.out = false;
+      if (byHand) showOk($('#sync-now'));
     } catch (e) {
       console.error(e);
       note = e.text || 'Sync stopped. Tap “Sync now” to try again.';

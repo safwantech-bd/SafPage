@@ -433,7 +433,7 @@ const TextTool = (() => {
     });
   }
   area.oninput = () => { copy.textContent = 'Copy'; };
-  copy.onclick = () => navigator.clipboard.writeText(area.value).then(() => { copy.textContent = 'Copied'; }, e => { console.error(e); copy.textContent = 'Copy failed'; });
+  copy.onclick = () => navigator.clipboard.writeText(area.value).then(() => { copy.textContent = 'Copied'; showOk(copy); }, e => { console.error(e); copy.textContent = 'Copy failed'; });
   $('#text-share').onclick = () => shareFiles([new File([area.value], fileName(title) + '.txt', { type: 'text/plain' })], title);
 
   return { extract, readFiles, textOf };

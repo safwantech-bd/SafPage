@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#eef3e6">
+<meta name="theme-color" content="#fbf2e7">
 <meta name="description" content="The scanner that lives in your pocket. Scan, clean and share documents. Everything runs on your device.">
 <meta name="author" content="Safwan Tech">
 <meta name="google-site-verification" content="CjkURbcCgewoEQO2592J0__VfVOILQVgO89atcDouic">
@@ -87,7 +87,7 @@
 </script>
 
 <nav id="nav" aria-label="Menu">
-  <div class="brand"><img src="safpage.svg" alt="SafPage"><small>by <img src="safwan-tech.svg" alt="Safwan Tech"></small></div>
+  <div class="brand"><img src="safpage-white.svg" alt="SafPage"><small>by <img src="safwan-tech-white.svg" alt="Safwan Tech"></small></div>
   <a href="#home"><svg><use href="#i-home"/></svg>Home</a>
   <a href="#files"><svg><use href="#i-files"/></svg>Files</a>
   <a href="#tools"><svg><use href="#i-tools"/></svg>Tools</a>
@@ -104,25 +104,21 @@
     </div>
 
     <div class="hero">
-      <!-- মঞ্চ: কাগজ বাঁকা ও ময়লা থাকে, আলো পার হলে সোজা ও সাফ (motion.js এর pass) -->
-      <div class="bed">
-        <div class="glass">
-          <div class="leaf">
-            <p class="big"><span>The scanner </span><span>that lives in </span><span>your pocket.</span></p>
-            <div class="grime" aria-hidden="true"><svg viewBox="0 0 300 200" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="shade" x2="1" y2=".7"><stop stop-color="#3d3222" stop-opacity=".62"/><stop offset=".55" stop-color="#8d7a58" stop-opacity=".34"/><stop offset="1" stop-color="#b5a47e" stop-opacity=".3"/></linearGradient></defs><path fill="url(#shade)" d="M-50-50h400v300H-50z"/><path fill="none" stroke="#6b4a22" stroke-opacity=".5" stroke-width="5" d="M207 137a36 34 0 1 0 50-15 36 34 0 0 0-46 9"/><path fill="none" stroke="#6b4a22" stroke-opacity=".28" stroke-width="2" d="M214 158a30 28 0 0 0 45 8"/><path stroke="#fff" stroke-opacity=".4" d="M149.500-50v300"/><path stroke="#2e2618" stroke-opacity=".4" d="M150.500-50v300"/></svg></div>
-            <svg class="focus" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 14V0H9M91 0H100V14M100 86V100H91M9 100H0V86"/></svg>
-          </div>
-          <div class="drop desk">
-            <h2>Drag a PDF or images here</h2>
-            <p>Pages are cropped, straightened and cleaned automatically.</p>
-            <button class="btn" data-pick="files">Choose files</button>
-          </div>
-          <i class="lamp" aria-hidden="true"></i>
-        </div>
+      <p class="big"><span>The scanner </span><em>that lives in </em><em>your pocket.</em></p>
+      <div class="drop desk">
+        <h2>Drag a PDF or images here</h2>
+        <p>Pages are cropped, straightened and cleaned automatically.</p>
       </div>
+      <!-- ফোনে স্থির ছবি; mouse থাকলে hero.js এর উপর 3D কার্ড বসায় -->
+      <div class="stage3" aria-hidden="true"><img src="hero.svg" alt="" width="1200" height="560"></div>
+      <div class="go">
+        <a class="core" href="#camera/scan" aria-label="Smart Scan"><svg><use href="#i-scan"/></svg>Scan</a>
+        <button class="btn desk" data-pick="files">Choose files</button>
+      </div>
+      <p id="lcd" aria-hidden="true"><i></i><b></b><span></span></p>
+    </div>
+    <div class="kit">
       <div id="hub">
-        <a class="orb core" href="#camera/scan" aria-label="Smart Scan"><svg><use href="#i-scan"/></svg>Scan</a>
-        <p id="lcd" aria-hidden="true"><i></i><b></b><span></span></p>
         <button class="orb"></button><button class="orb"></button><button class="orb"></button><button class="orb"></button><button class="orb"></button>
         <button id="tune" aria-label="Change the tools on these keys"><svg><use href="#i-pen"/></svg>Edit</button>
       </div>
@@ -140,6 +136,22 @@
         <b>No scans yet</b>
         <p class="touch">Tap Scan to photograph a document, or tap Files to bring in a PDF.</p>
         <p class="desk">Drag a PDF or images onto the glass above. Your scans will be saved here.</p>
+      </div>
+    </div>
+
+    <!-- Scroll করলে কাগজের কোনা ধরা পড়ে, সোজা হয়, তারপর সাফ হয় (motion.js) -->
+    <div class="story">
+      <div class="pin">
+        <i class="dawn"></i>
+        <ol><li>Finds the corners.</li><li>Straightens the page.</li><li>Cleans the page.</li></ol>
+        <div class="board" aria-hidden="true">
+          <div class="leaf">
+            <svg viewBox="0 0 300 400"><g class="ink"><path stroke-width="14" d="M36 50h118"/><path stroke-width="6" stroke-opacity=".55" d="M36 84h74M36 128h228M36 152h228M36 176h196M36 200h228M36 224h142"/><path stroke-width="3" d="M36 322c14-34 26-38 24-12s10 20 20 2 14-8 20 2 14 4 24-4"/><path stroke-width="2" stroke-opacity=".4" d="M36 340h104"/><circle cx="226" cy="312" r="34" stroke-width="4"/><path stroke-width="4" d="m211 312 11 11 20-22"/></g></svg>
+            <div class="grime" aria-hidden="true"><svg viewBox="0 0 300 200" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="shade" x2="1" y2=".7"><stop stop-color="#3d3222" stop-opacity=".62"/><stop offset=".55" stop-color="#8d7a58" stop-opacity=".34"/><stop offset="1" stop-color="#b5a47e" stop-opacity=".3"/></linearGradient></defs><path fill="url(#shade)" d="M-50-50h400v300H-50z"/><path fill="none" stroke="#6b4a22" stroke-opacity=".5" stroke-width="5" d="M207 137a36 34 0 1 0 50-15 36 34 0 0 0-46 9"/><path fill="none" stroke="#6b4a22" stroke-opacity=".28" stroke-width="2" d="M214 158a30 28 0 0 0 45 8"/><path stroke="#fff" stroke-opacity=".4" d="M149.500-50v300"/><path stroke="#2e2618" stroke-opacity=".4" d="M150.500-50v300"/></svg></div>
+            <i class="beam"></i>
+            <svg class="focus" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 9V0H12M88 0H100V9M100 91V100H88M12 100H0V91"/></svg>
+          </div>
+        </div>
       </div>
     </div>
   </section>

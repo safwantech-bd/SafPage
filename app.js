@@ -22,6 +22,12 @@ let docs = [];                             // জমা থাকা সব scan
 let doc = null, pages = [];                // এখন খোলা scan ও তার page গুলো
 let chosen = [];                           // তালিকায় বাছাই করা scan, বাছার ক্রমে
 
+// কাজ শেষ: যে বাটনে চাপ দেওয়া হয়েছিল সেটি কিছুক্ষণ ✓ দেখায় (style.css এর .ok)
+function showOk(b) {
+  b.classList.add('ok');
+  setTimeout(() => b.classList.remove('ok'), 1600);
+}
+
 // ---------- ছবি ও canvas ----------
 function canvasOf(w, h) {
   const c = document.createElement('canvas');
@@ -563,8 +569,8 @@ async function save(files) {
     await new Promise(r => setTimeout(r, 400));                 // একসাথে অনেকগুলো দিলে browser কিছু বাদ দেয়
   }
 }
-$('#save').onclick = async () => { if (!running) save([await pdfFile(wanted(), wantedName())]); };
-$('#save-jpg').onclick = () => { if (!running) save(jpgFiles(wanted().map(p => p.out), wantedName())); };
+$('#save').onclick = async () => { if (!running) { await save([await pdfFile(wanted(), wantedName())]); showOk($('#save')); } };
+$('#save-jpg').onclick = async () => { if (!running) { await save(jpgFiles(wanted().map(p => p.out), wantedName())); showOk($('#save-jpg')); } };
 
 // ---------- print ----------
 // Page এর ছবিগুলোই ছাপা হয় (style.css এর @media print), PDF নয়: ফোনের browser PDF ছাপাতে পারে না
@@ -1019,7 +1025,7 @@ function magnify(i) {
     lens.moveTo(size / 2, size / 2);
     lens.lineTo(size / 2 + (u - x) * b.width * k, size / 2 + (v - y) * b.height * k);
   }
-  Object.assign(lens, { strokeStyle: '#2f9e44', lineWidth: 6 });
+  Object.assign(lens, { strokeStyle: '#e5762b', lineWidth: 6 });
   lens.stroke();
 }
 dots.forEach((dot, i) => {
@@ -1071,7 +1077,7 @@ function route() {
     if (l.hash === '#' + (at === 'doc' ? 'files' : at)) l.setAttribute('aria-current', 'page');
     else l.removeAttribute('aria-current');
   });
-  $('meta[name=theme-color]').content = at === 'camera' ? '#000000' : '#eef3e6';
+  $('meta[name=theme-color]').content = at === 'camera' ? '#000000' : '#fbf2e7';
   scrollTo(0, 0);
   choose([]);
   if (last === 'camera') { Camera.close(); retake = null; }
