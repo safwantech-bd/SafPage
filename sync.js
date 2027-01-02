@@ -7,6 +7,7 @@
 const Sync = (() => {
   const DATA = 'SafPage data', API = 'https://www.googleapis.com/', DIR = 'application/vnd.google-apps.folder', PDF = 'application/pdf';
   const canDrive = location.protocol.startsWith('http') && !location.hostname.endsWith('.github.io');      // GitHub Pages এ login এর function চলে না
+  const SERVER = 'https://safpage-server.safwantechbd2026.workers.dev';       // কে login করেছে তার হিসাব (../premium-server)
   const canPick = 'showDirectoryPicker' in window && location.protocol.startsWith('http');
   const revOf = d => d.rev || d.time.toString(36);                // আগের version এ জমা scan এ rev ও ver নেই
   const keyOf = p => `${p.id}.${p.ver || 0}`;
@@ -324,7 +325,7 @@ const Sync = (() => {
       ? 'Your scans are only in this browser now. Add your Google account to copy them to your Google Drive automatically, and to see them on your other devices.'
       : 'Your scans are only in this browser now. To copy them to your Google Drive, open SafPage at safpage.pages.dev.';
     $('#sync-say').textContent = !on ? '' : note || (waiting() ? 'New changes will be synced in a moment.' : place.last ? 'Last synced ' + date.format(place.last) : '');
-    $('#sync-login').hidden = !canDrive || (isDrive && !place.out);
+    $('#sync-login').hidden = $('#sync-keep').hidden = !canDrive || (isDrive && !place.out);
     $('#sync-login button').textContent = isDrive ? 'Sign in again' : 'Add Google account';
     $('#sync-pick').hidden = !canPick || on;
     $('#sync-now').hidden = !on || place.out;
@@ -372,6 +373,7 @@ const Sync = (() => {
     if (back === 'ok') {
       try {
         const name = (await api('about?fields=user(emailAddress)')).user.emailAddress;
+        fetch(SERVER + '/sync-login', { method: 'POST', headers: { Authorization: 'Bearer ' + token } }).catch(console.warn);       // না পৌঁছালেও sync চলে
         if (place?.kind === 'drive' && !place.off) Object.assign(place, { name, out: false }); else return join({ kind: 'drive', name }, place?.kind === 'drive');
       } catch (e) { console.error(e); return say(e.text || 'Google Drive could not be reached. Try again.'); }
     }
